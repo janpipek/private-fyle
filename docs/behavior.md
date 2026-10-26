@@ -275,15 +275,14 @@ The native detector examines at most 8 KiB: known binary signatures (including
 SQLite), complete XML roots (including XMP), JSON, simple YAML mappings and
 GLSL/WGSL content clues. It also recognizes guarded BMP, TIFF, 7z, RAR, xz,
 bzip2, zstd and RIFF AVI prefixes. These signatures are bounded clues, not
-format validation; generic containers carry no preview subtype. The Properties
-perspective exposes ranked MIME candidates with evidence labels for local
-regular files, retaining filename clues and reporting a bounded-prefix read
-failure explicitly. Known TIFF-based RAW filename types and matching compressed
-tar subtypes keep their more specific names; mismatched content signatures remain
-ranked above the filename clue. Properties uses native filename hints, while
-Open With also canonicalizes names through the system MIME database, so its
-candidate vocabulary may differ. Candidates retain evidence and deterministic likelihood
-order: signatures, filename hints, text heuristics, then generic text/binary.
+format validation; generic containers carry no preview subtype. Properties does
+not run recognition to display diagnostic candidates or evidence. Known TIFF-based
+RAW filename types and matching compressed tar subtypes keep their more specific
+names; mismatched content signatures remain ranked above the filename clue.
+Notebook filenames (`.ipynb`) identify Jupyter notebooks even when the bounded
+JSON prefix is incomplete. Open With also canonicalizes names through the system
+MIME database, so its candidate vocabulary may differ. Candidates retain evidence
+and deterministic likelihood order: signatures, filename hints, text heuristics, then generic text/binary.
 Ambiguous text is inferred conservatively; heuristic matches are not validation.
 Generic ZIP signatures preserve named Office/OpenDocument subtypes. Preview keeps
 its existing viewer order and reader limits; inferred text highlighting applies

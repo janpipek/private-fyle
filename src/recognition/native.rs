@@ -36,6 +36,7 @@ pub(super) fn by_name(name: &str) -> Option<Candidate> {
         "txt" | "log" => ("text/plain", "txt"),
         "md" | "markdown" => ("text/markdown", "md"),
         "yaml" | "yml" => ("application/yaml", "yaml"),
+        "ipynb" => ("application/x-ipynb+json", "ipynb"),
         "json" => ("application/json", "json"),
         "xml" => ("application/xml", "xml"),
         "xmp" => ("application/rdf+xml", "xmp"),

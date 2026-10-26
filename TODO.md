@@ -142,6 +142,9 @@ not to pursue an item.
 
 ## Done
 
+- [x] Remove redundant Properties file-type clues and their separate prefix read;
+      recognize notebook filenames in the shared detector, including truncated JSON.
+
 - [x] First-connection SFTP host-key confirmation when opening a remote or
       testing it in Manage Remotes: show the resolved host, port, key type and
       SHA256 fingerprint; save only the explicitly accepted key to known_hosts
@@ -199,9 +202,8 @@ not to pursue an item.
       scheduling/freshness. Remote/archive listing stays name-only; existing
       materialized Preview copies may refine their type. A likelihood-ordered
       "View as…" selector remains a separate idea above. Added guarded BMP/TIFF,
-      7z/RAR, xz/bzip2/zstd and RIFF AVI clues, MIME alias canonicalization, and
-      a Properties group showing ranked MIME/evidence clues for local regular
-      files; signature prefixes are not format validation.
+      7z/RAR, xz/bzip2/zstd and RIFF AVI clues, MIME alias canonicalization;
+      signature prefixes are not format validation.
 
 - [x] Audio/ID3 Properties: extend the existing bounded ffprobe tag reader
       with album artist, composer, disc, comment and copyright alongside title,
