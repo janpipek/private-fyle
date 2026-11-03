@@ -20,8 +20,6 @@ not to pursue an item.
       library (`git2` or `gix`) if dropping the Git executable dependency is
       useful. Preserve ignored, renamed and nested-directory marks and check
       performance before switching.
-- [ ] Add an image tool to set the selected image as the desktop wallpaper.
-      Choose the Linux desktop integration and handle unsupported sessions.
 - [ ] Keymap presets: selectable fyle, Krusader, Midnight Commander and
       Finder-style presets beneath user overrides. Map only supported
       commands; Finder's Command-key conventions wait for macOS support.
@@ -159,6 +157,11 @@ not to pursue an item.
 
 ## Done
 
+- [x] Image tool `image.wallpaper` (`tools/wallpaper.rs`): sets one selected local
+      image as the desktop wallpaper via `gsettings` (GNOME, Unity, Budgie,
+      Pantheon, Cinnamon, MATE), `plasma-apply-wallpaperimage` (KDE) or
+      `xfconf-query` (Xfce), chosen from `XDG_CURRENT_DESKTOP`. Other desktops
+      show the row disabled, naming the detected desktop.
 - [x] Image preview zoom (`view_zoom.rs`, `image_zoom_view.rs`): Ctrl-wheel over
       the image zooms around the cursor, dragging pans, and `+` / `=`, `-`, `0`,
       `1` zoom in, out, fit and 100% while the pointer is over the image (no

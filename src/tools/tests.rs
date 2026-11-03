@@ -178,6 +178,8 @@ fn offers_depend_on_targets_and_programs() {
         registry
             .offers(context, &detect(context), &programs)
             .into_iter()
+            // The wallpaper tool depends on the real desktop; it has its own tests.
+            .filter(|o| o.id != "image.wallpaper")
             .map(|o| (o.id, o.missing))
             .collect::<Vec<_>>()
     };

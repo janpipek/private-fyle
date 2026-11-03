@@ -24,6 +24,7 @@ pub mod detect;
 pub mod exec;
 pub mod lua;
 pub mod programs;
+pub mod wallpaper;
 
 use std::collections::HashMap;
 use std::fmt;

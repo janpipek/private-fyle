@@ -9,7 +9,10 @@ The menu bar (File, Edit, View, Go, Tools, Help) lists the commands with
 their shortcuts; unavailable ones are greyed out with an explanation, and
 toggles show a check. Opening Tools discovers actions for the active folder
 and marked entries; actions are grouped by purpose and missing programs are
-shown on disabled rows. F2 opens the searchable version of the same tools.
+shown on disabled rows. F2 opens the searchable version of the same tools. With one local image
+selected, Image › Set as desktop wallpaper changes the wallpaper on GNOME
+(and Unity, Budgie, Pantheon), KDE, Xfce, Cinnamon and MATE; on any other
+desktop the row is disabled and names the detected desktop.
 Right-click an entry in either panel for file actions, a Selection submenu and
 contextual Tools for Selection. Copy Name copies the entry under the cursor;
 Copy Full Path copies a local absolute path or a standard URL for supported

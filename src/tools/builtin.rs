@@ -15,6 +15,9 @@ pub fn all() -> Vec<Box<dyn Tool>> {
         Box::new(OpenRepoWebsite),
         Box::new(JustTasks),
         Box::new(WebGallery),
+        Box::new(super::wallpaper::SetWallpaper::new(
+            crate::xdg::Env::from_env().desktops,
+        )),
     ]
 }
 

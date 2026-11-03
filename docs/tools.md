@@ -86,7 +86,7 @@ params = [{ key = "format", label = "Format", choices = ["webp", "png", "jpg"] }
 
 **Rust (`impl Tool`)** when logic is needed (`src/tools/builtin.rs`):
 `git.website` (URL from `.git/config`), `just.tasks` (lists recipes, returns a
-`Pick`), `image.gallery` (writes HTML in-process).
+`Pick`), `image.gallery` (writes HTML in-process), `image.wallpaper` (see below).
 
 **Lua plugins** when a user needs logic without rebuilding fyle
 (`src/tools/lua.rs`, `mlua` with Lua 5.4 compiled in). Every
@@ -134,8 +134,27 @@ return {
 | Selection → zip | `selection.zip` | `entries = "any"`, `{names}` relative to the panel directory, archive into the other panel. |
 | CSV → convert | `csv.convert` | DuckDB, choice of parquet/JSON. |
 | Images → web gallery | `image.gallery` | ≥ 2 images, native job writes `gallery.html` next to them. |
+| Image → wallpaper | `image.wallpaper` | Exactly one image; native job, desktop chosen from `XDG_CURRENT_DESKTOP` (see below). |
 | Python → ruff | `python.ruff_check`, `python.ruff_format` | `exts = ["py", "pyi"]`, all selected files in one call. |
 | justfile → tasks | `just.tasks` | Facet `justfile`, `just --summary`, `Pick` of recipes; each runs with log output. |
+
+## Wallpaper tool
+
+`src/tools/wallpaper.rs`. `Backend::detect` maps the parts of
+`XDG_CURRENT_DESKTOP` to a backend and `steps` builds the argument lists (pure,
+no shell): GNOME/Unity/Budgie/Pantheon `gsettings set
+org.gnome.desktop.background picture-uri` plus `picture-uri-dark` (its failure
+is ignored for old GNOME); Cinnamon `org.cinnamon.desktop.background
+picture-uri`; MATE `org.mate.background picture-filename`; KDE
+`plasma-apply-wallpaperimage`; Xfce `xfconf-query -c xfce4-desktop -p P -s
+PATH` for every `/backdrop/**/last-image` property listed by `-l`. File URIs
+are percent-encoded per byte; gsettings values are GVariant-quoted. The tool
+has no "unavailable" state of its own, so on an unsupported or unknown desktop
+its `requires()` is a never-met requirement whose hint explains it (shown as
+"needs GNOME, KDE, Xfce, Cinnamon or MATE; detected X"). It applies only to one local image;
+tools are already unavailable on remote folders, so nothing is copied. The
+job runs in the background; errors read `<path>: <error>`. Windows and macOS
+are unsupported.
 
 ## Extending
 
