@@ -79,6 +79,12 @@ not to pursue an item.
 - [ ] Idea: follow a growing local text file in F3, with an appendable,
       bounded view that pauses auto-scroll when the user scrolls up and handles
       truncation or rotation. Reuse the view for live tool output if suitable.
+- [ ] Sniff the CSV delimiter in F3 instead of choosing it by extension
+      (`.tsv` → Tab, else comma in `preview/table.rs`): detect comma,
+      semicolon, Tab and pipe from a bounded sample by consistent field counts
+      outside quotes, fall back to the extension. Optionally detect a header
+      row and Latin-1/UTF-16 encodings; share the sniffer with tabular
+      conversions in Tools later.
 - [ ] Idea: let tabular previews scroll beyond the 500-row sample without
       loading a full large file. Virtualize visible rows and design bounded,
       incremental fetching separately for CSV, Parquet and spreadsheets.
