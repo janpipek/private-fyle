@@ -161,7 +161,8 @@ not to pursue an item.
 
 - [x] Image preview zoom (`view_zoom.rs`, `image_zoom_view.rs`): Ctrl-wheel over
       the image zooms around the cursor, dragging pans, and `+` / `=`, `-`, `0`,
-      `1` zoom in, out, fit and 100% while the preview has focus (click it).
+      `1` zoom in, out, fit and 100% while the pointer is over the image (no
+      focus change, so the panels keep their keys).
       Fit never enlarges small images; a corner label shows `Fit` or the scale.
       Resets to Fit for each file; not saved. The model is content-agnostic so
       PDF pages and video frames can reuse it; rotation is not implemented yet.

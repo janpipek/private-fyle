@@ -12,7 +12,7 @@ use gpui_kit::*;
 
 use crate::preview_view::{ImageZoomCommand, PreviewPane};
 use crate::svg_raster::{self, Plan, Tile};
-use crate::view_zoom::{Vec2, ViewZoom};
+use crate::view_zoom::{Hover, Vec2, ViewZoom};
 
 /// How long the zoom must rest before a sharp SVG tile is rendered.
 const TILE_DELAY: std::time::Duration = std::time::Duration::from_millis(120);
@@ -33,7 +33,6 @@ pub struct ZoomableImage {
     pub content: Vec2,
     pub zoom: ViewZoom,
     pub pane: WeakEntity<PreviewPane>,
-    pub focus: FocusHandle,
     pub geometry: Rc<ImageGeometry>,
     /// Shown instead of the image when it cannot be decoded.
     pub failure: &'static str,
@@ -182,21 +181,33 @@ impl Element for ZoomableImage {
         });
 
         let pane = self.pane.clone();
-        let focus = self.focus.clone();
-        window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+        window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
             if phase.bubble()
                 && event.button == MouseButton::Left
                 && bounds.contains(&event.position)
             {
-                focus.focus(window, cx);
                 let _ = pane.update(cx, |pane, _| pane.begin_drag(event.position));
             }
         });
 
         let pane = self.pane.clone();
         window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-            if phase.bubble() && event.pressed_button == Some(MouseButton::Left) {
-                let _ = pane.update(cx, |pane, cx| pane.drag_to(event.position, cx));
+            if !phase.bubble() {
+                return;
+            }
+            let over = bounds.contains(&event.position);
+            let _ = pane.update(cx, |pane, cx| {
+                pane.set_image_hover(over, cx);
+                if event.pressed_button == Some(MouseButton::Left) {
+                    pane.drag_to(event.position, cx);
+                }
+            });
+        });
+
+        let pane = self.pane.clone();
+        window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
+            if phase.bubble() {
+                let _ = pane.update(cx, |pane, cx| pane.set_image_hover(false, cx));
             }
         });
 
@@ -237,9 +248,9 @@ fn tile_element(
     element
 }
 
-/// The pane's per-image state: zoom, pan, drag and focus.
+/// The pane's per-image state: zoom, pan, drag and pointer hover.
 pub struct ImageState {
-    focus: FocusHandle,
+    hover: Hover,
     zoom: ViewZoom,
     size: Option<Vec2>,
     geometry: Rc<ImageGeometry>,
@@ -254,10 +265,16 @@ pub struct ImageState {
     render_task: Task<()>,
 }
 
+impl Default for ImageState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ImageState {
-    pub fn new(focus: FocusHandle) -> Self {
+    pub fn new() -> Self {
         Self {
-            focus,
+            hover: Hover::default(),
             zoom: ViewZoom::new(),
             size: None,
             geometry: Rc::new(ImageGeometry::default()),
@@ -270,8 +287,13 @@ impl ImageState {
         }
     }
 
-    pub fn focus(&self) -> &FocusHandle {
-        &self.focus
+    /// Records the pointer position; returns whether hover changed.
+    pub fn set_hover(&mut self, over: bool) -> bool {
+        self.hover.set(over)
+    }
+
+    pub fn hover(&self) -> Hover {
+        self.hover
     }
 
     /// Pixel size of the shown image, when it could be read.
@@ -286,6 +308,7 @@ impl ImageState {
         self.zoom.reset();
         self.size = None;
         self.drag_last = None;
+        self.hover.set(false);
         self.geometry.bounds.set(None);
     }
 
@@ -437,7 +460,6 @@ impl ImageState {
                 content,
                 zoom: self.zoom,
                 pane,
-                focus: self.focus.clone(),
                 geometry: self.geometry.clone(),
                 failure: "Cannot decode image",
                 svg: self.svg.is_some(),

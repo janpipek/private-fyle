@@ -41,7 +41,6 @@ use gpui_kit::*;
 
 use self::appearance::set_font_size;
 use self::jobs::RunningJob;
-use self::keys::CONTEXT;
 use self::tools::load_tools;
 use crate::editor_view::EditorPane;
 use crate::grid::ViewMode;
@@ -55,7 +54,7 @@ use crate::navigation::PanelNavigation;
 use crate::panel::{Activate, FolderView, HeaderEvent, PanelDrop, TreeExpansionChanged};
 use crate::places::History;
 use crate::preview::Registry as PreviewRegistry;
-use crate::preview_view::{PreviewPane, PreviewZoom};
+use crate::preview_view::{ImageHover, PreviewPane, PreviewZoom};
 use crate::properties_view::PropertiesPane;
 use crate::remote;
 use crate::settings::Settings;
@@ -277,6 +276,7 @@ impl Commander {
         subscriptions.push(cx.subscribe(&preview, |this, _, event: &PreviewZoom, cx| {
             this.zoom(cx, |size| zoom::step(size, event.0));
         }));
+        subscriptions.push(cx.subscribe(&preview, |_, _, _: &ImageHover, cx| cx.notify()));
         subscriptions.push(
             cx.subscribe(&inspector, |this, _, event: &InspectorEvent, cx| {
                 this.workspace.set_perspective(event.0);
@@ -593,7 +593,7 @@ impl Render for Commander {
         let theme = cx.theme();
         let (bg, fg, muted) = (theme.background, theme.foreground, theme.muted_foreground);
         v_flex()
-            .key_context(CONTEXT)
+            .key_context(keys::root_context(self.preview.read(cx).image_hovered()))
             .on_action(cx.listener(Self::open))
             .on_action(cx.listener(Self::go_up))
             .on_action(cx.listener(Self::go_back))

@@ -190,9 +190,48 @@ impl ViewZoom {
     }
 }
 
+/// Whether the pointer rests on the zoomable content.
+///
+/// Zoom keys follow the pointer instead of keyboard focus, so the panels
+/// keep their focus and keys while an image is being looked at.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Hover(bool);
+
+impl Hover {
+    /// Records where the pointer is; returns whether the state changed.
+    pub fn set(&mut self, over: bool) -> bool {
+        std::mem::replace(&mut self.0, over) != over
+    }
+
+    /// Whether the zoom keys apply: the pointer is over content that can
+    /// still be zoomed (a stale hover must not shadow the panel keys once
+    /// the image is gone).
+    pub fn active(self, zoomable: bool) -> bool {
+        self.0 && zoomable
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{MAX_SCALE, MIN_SCALE, Mode, Vec2, ViewZoom, fit_scale};
+    use super::{Hover, MAX_SCALE, MIN_SCALE, Mode, Vec2, ViewZoom, fit_scale};
+
+    #[test]
+    fn hover_reports_changes_only() {
+        let mut hover = Hover::default();
+        assert!(!hover.set(false));
+        assert!(hover.set(true));
+        assert!(!hover.set(true));
+        assert!(hover.set(false));
+    }
+
+    #[test]
+    fn hover_is_inactive_without_zoomable_content() {
+        let mut hover = Hover::default();
+        assert!(!hover.active(true));
+        hover.set(true);
+        assert!(hover.active(true));
+        assert!(!hover.active(false));
+    }
 
     const VIEW: Vec2 = Vec2::new(400.0, 300.0);
 

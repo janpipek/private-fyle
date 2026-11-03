@@ -33,6 +33,19 @@ impl PreviewPane {
         ) && self.image.size().is_some()
     }
 
+    /// Whether the pointer is over a zoomable image, which makes the zoom
+    /// keys apply (see [`crate::commander::keys::PREVIEW_CONTEXT`]).
+    pub fn image_hovered(&self) -> bool {
+        self.image.hover().active(self.image_zoomable())
+    }
+
+    /// Records the pointer entering or leaving the image.
+    pub fn set_image_hover(&mut self, over: bool, cx: &mut Context<Self>) {
+        if self.image.set_hover(over) {
+            cx.emit(super::ImageHover);
+        }
+    }
+
     /// Applies an image zoom command around the viewport center.
     pub fn zoom_image(&mut self, command: ImageZoomCommand, cx: &mut Context<Self>) {
         if self.image_zoomable() && self.image.command(command) {
@@ -149,8 +162,6 @@ impl PreviewPane {
             .size_full()
             .p_2()
             .gap_2()
-            .key_context(crate::commander::keys::PREVIEW_CONTEXT)
-            .track_focus(self.image.focus())
             .child(div().flex_1().min_h_0().relative().child(stage))
             .into_any_element()
     }

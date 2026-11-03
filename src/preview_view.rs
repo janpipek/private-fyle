@@ -63,7 +63,11 @@ pub struct PreviewPane {
     image: ImageState,
 }
 
+/// The pointer entered or left the image, which changes the key context.
+pub struct ImageHover;
+
 impl EventEmitter<PreviewZoom> for PreviewPane {}
+impl EventEmitter<ImageHover> for PreviewPane {}
 
 impl PreviewPane {
     pub fn new(registry: Arc<Registry>, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -88,7 +92,7 @@ impl PreviewPane {
             _reveal: Task::ready(()),
             resume_pdf: false,
             resume_sheet: false,
-            image: ImageState::new(cx.focus_handle()),
+            image: ImageState::new(),
         }
     }
 

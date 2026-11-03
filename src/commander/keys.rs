@@ -123,8 +123,24 @@ pub const CONTEXT: &str = "Commander";
 pub const TABLE_CONTEXT: &str = "Commander > DataTable";
 /// The icon grid's equivalent of [`TABLE_CONTEXT`].
 pub const GRID_CONTEXT: &str = "Commander > IconGrid";
-/// The focused image preview, whose keys must not reach the panels.
-pub const PREVIEW_CONTEXT: &str = "ImagePreview";
+/// Added to the root context while the pointer is over a zoomable image.
+pub const PREVIEW_CONTEXT: &str = "ImageHover";
+/// Image zoom keys while a panel list has focus and the pointer is over the
+/// image. They need no focus on the image, so the panel keys keep working
+/// everywhere else, and they never apply in the filter bar, editor or dialogs.
+pub const PREVIEW_TABLE_CONTEXT: &str = "ImageHover > DataTable";
+/// The icon grid's equivalent of [`PREVIEW_TABLE_CONTEXT`].
+pub const PREVIEW_GRID_CONTEXT: &str = "ImageHover > IconGrid";
+
+/// The root key context, which also says whether the pointer is over the image.
+pub fn root_context(image_hovered: bool) -> KeyContext {
+    let mut context = KeyContext::new_with_defaults();
+    context.add(CONTEXT);
+    if image_hovered {
+        context.add(PREVIEW_CONTEXT);
+    }
+    context
+}
 
 /// The range occupied by user bindings in the app's ordered keymap.
 #[derive(Default)]
@@ -162,7 +178,7 @@ fn user_key_bindings(
             KeyContext::Panel => &[TABLE_CONTEXT, GRID_CONTEXT],
             KeyContext::Global => &[CONTEXT],
             KeyContext::Editor => &["EditorPane"],
-            KeyContext::Preview => &[PREVIEW_CONTEXT],
+            KeyContext::Preview => &[PREVIEW_TABLE_CONTEXT, PREVIEW_GRID_CONTEXT],
         };
         for context in contexts {
             // The built-in quit shortcut has no context so it also works in dialogs.
@@ -328,14 +344,17 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("secondary-q", Quit, None),
         KeyBinding::new("ctrl-shift-c", CancelJobs, ctx),
     ]);
-    let preview = Some(PREVIEW_CONTEXT);
-    cx.bind_keys([
-        KeyBinding::new("+", ImageZoomIn, preview),
-        KeyBinding::new("=", ImageZoomIn, preview),
-        KeyBinding::new("-", ImageZoomOut, preview),
-        KeyBinding::new("0", ImageFit, preview),
-        KeyBinding::new("1", ImageActualSize, preview),
-    ]);
+    // Bound after the panel keys: at equal depth the later binding wins.
+    for preview in [PREVIEW_TABLE_CONTEXT, PREVIEW_GRID_CONTEXT] {
+        let preview = Some(preview);
+        cx.bind_keys([
+            KeyBinding::new("+", ImageZoomIn, preview),
+            KeyBinding::new("=", ImageZoomIn, preview),
+            KeyBinding::new("-", ImageZoomOut, preview),
+            KeyBinding::new("0", ImageFit, preview),
+            KeyBinding::new("1", ImageActualSize, preview),
+        ]);
+    }
 }
 
 /// The gpui action behind a [`Cmd`].
@@ -433,5 +452,38 @@ impl Commander {
             .into_iter()
             .map(|cmd| (cmd.palette_label(), action_for(cmd)))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{KeyBindingContextPredicate, KeyContext};
+
+    use super::{PREVIEW_GRID_CONTEXT, PREVIEW_TABLE_CONTEXT, root_context};
+
+    fn applies(predicate: &str, hovered: bool, focused: &str) -> bool {
+        let stack = [
+            root_context(hovered),
+            KeyContext::parse(focused).expect("test context parses"),
+        ];
+        KeyBindingContextPredicate::parse(predicate)
+            .expect("predicate parses")
+            .eval(&stack)
+    }
+
+    #[test]
+    fn zoom_keys_need_the_pointer_over_the_image_and_a_panel_focus() {
+        assert!(applies(PREVIEW_TABLE_CONTEXT, true, "DataTable"));
+        assert!(applies(PREVIEW_GRID_CONTEXT, true, "IconGrid"));
+        assert!(!applies(PREVIEW_TABLE_CONTEXT, false, "DataTable"));
+        assert!(!applies(PREVIEW_GRID_CONTEXT, false, "IconGrid"));
+    }
+
+    #[test]
+    fn hover_never_takes_keys_from_other_inputs() {
+        for focused in ["EditorPane", "FilterBar", "Input"] {
+            assert!(!applies(PREVIEW_TABLE_CONTEXT, true, focused));
+            assert!(!applies(PREVIEW_GRID_CONTEXT, true, focused));
+        }
     }
 }
