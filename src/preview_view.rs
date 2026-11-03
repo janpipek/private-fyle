@@ -22,6 +22,7 @@ use crate::preview::{Content, Preview, PreviewStyle, Registry};
 use crate::view_zoom::Vec2;
 
 mod media;
+mod pdf;
 pub use media::ImageZoomCommand;
 
 /// A Ctrl-wheel gesture over preview content, forwarded to the window zoom.
@@ -53,14 +54,14 @@ pub struct PreviewPane {
     notebook_images: Arc<HashMap<(usize, usize), Arc<RenderImage>>>,
     /// Scroll position for both axes of a table preview.
     table_scroll: ScrollHandle,
-    _pdf_render: Task<()>,
     _sheet_load: Task<()>,
     _load: Task<()>,
     _reveal: Task<()>,
-    resume_pdf: bool,
     resume_sheet: bool,
     /// Zoom, pan and focus of the previewed image.
     image: ImageState,
+    /// Pages, zoom and scroll of the previewed PDF.
+    pdf: pdf::PdfState,
 }
 
 /// The pointer entered or left the image, which changes the key context.
@@ -86,13 +87,12 @@ impl PreviewPane {
             presentation_list: ListState::new(0, ListAlignment::Top, px(240.)),
             notebook_images: Arc::new(HashMap::new()),
             table_scroll: ScrollHandle::new(),
-            _pdf_render: Task::ready(()),
             _sheet_load: Task::ready(()),
             _load: Task::ready(()),
             _reveal: Task::ready(()),
-            resume_pdf: false,
             resume_sheet: false,
             image: ImageState::new(),
+            pdf: pdf::PdfState::default(),
         }
     }
 
@@ -112,7 +112,6 @@ impl PreviewPane {
     ) {
         match self.session.set_target(path, identity, line) {
             TargetChange::Reset(request) => {
-                self.resume_pdf = false;
                 self.resume_sheet = false;
                 self.apply_target_change(TargetChange::Reset(request), window, cx);
             }
@@ -132,12 +131,9 @@ impl PreviewPane {
     pub fn suspend(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         gpui_kit::base::TextSelection::clear(window, cx);
         if let State::Ready(preview) = self.session.state() {
-            self.resume_pdf = matches!(&preview.content, Content::Pdf { .. })
-                && self.session.pdf_result().is_none();
             self.resume_sheet = matches!(&preview.content, Content::Spreadsheet { .. })
                 && self.session.sheet().is_none();
             self.session.suspend_navigation();
-            self._pdf_render = Task::ready(());
             self._sheet_load = Task::ready(());
         }
         let change = self.session.suspend();
@@ -145,12 +141,6 @@ impl PreviewPane {
     }
 
     fn resume_navigation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.resume_pdf {
-            self.resume_pdf = false;
-            if let Some(request) = self.session.render_pdf() {
-                self.render_pdf_page(request, window, cx);
-            }
-        }
         if self.resume_sheet {
             self.resume_sheet = false;
             if let Some(request) = self.session.reload_sheet() {
@@ -176,8 +166,8 @@ impl PreviewPane {
         gpui_kit::base::TextSelection::clear(window, cx);
         self.table_scroll.set_offset(point(px(0.), px(0.)));
         self.image.clear(window, cx);
+        self.pdf_clear(window, cx);
         self.release_notebook_images(window, cx);
-        self._pdf_render = Task::ready(());
         self._sheet_load = Task::ready(());
         self._reveal = Task::ready(());
         let Some(request) = request else {
@@ -309,9 +299,7 @@ impl PreviewPane {
                 });
             }
         }
-        if let Some(request) = self.session.render_pdf() {
-            self.render_pdf_page(request, window, cx);
-        }
+        self.pdf_open(window, cx);
         self.reveal_line(window, cx);
         cx.notify();
     }
@@ -454,7 +442,7 @@ impl PreviewPane {
                 })
                 .into_any_element(),
             Content::Image { path } => self.render_image(path, cx),
-            Content::Pdf { pages, .. } => self.render_pdf(*pages, cx),
+            Content::Pdf { .. } => self.render_pdf(cx),
             Content::Info { info } => div()
                 .size_full()
                 .overflow_y_scrollbar()

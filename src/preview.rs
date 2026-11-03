@@ -46,7 +46,7 @@ pub use markdown::MarkdownPreviewer;
 pub use media::MediaPreviewer;
 pub use notebook::{Cell as NotebookCell, Notebook, NotebookPreviewer, Output as NotebookOutput};
 pub use parquet::ParquetPreviewer;
-pub use pdf::{PdfPreviewer, render_page};
+pub use pdf::{PdfPreviewer, render_page_image};
 pub use pptx::{Presentation, PresentationPreviewer, Slide};
 pub use raw::RawPreviewer;
 pub use spreadsheet::{Sheet, SpreadsheetPreviewer, read_sheet};
@@ -152,11 +152,13 @@ pub enum Content {
     },
     /// An image the view loads from `path` (a PDF's rendered first page).
     Image { path: PathBuf },
-    /// PDF pages rendered one at a time by the preview view. Metadata stays
-    /// in the model for later use by file properties.
+    /// A PDF whose pages the preview view renders lazily; `sizes` holds one
+    /// size in points per page. Metadata stays in the model for later use by
+    /// file properties.
     Pdf {
         path: PathBuf,
         pages: usize,
+        sizes: Vec<(f32, f32)>,
         metadata: Vec<(String, String)>,
     },
     /// A workbook: sheet names, with the first sheet's sample. The view loads

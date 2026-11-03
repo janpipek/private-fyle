@@ -71,9 +71,6 @@ not to pursue an item.
       ordered by likelihood of applicability. Retain recognition candidates
       and let the user override the automatically selected viewer. Decide
       override lifetime and how to present unavailable viewers before implementation.
-- [ ] Make PDF previews scroll continuously through pages instead of requiring
-      Previous/Next page navigation. Keep page rendering bounded and load
-      pages as they enter view.
 - [ ] Idea: follow a growing local text file in F3, with an appendable,
       bounded view that pauses auto-scroll when the user scrolls up and handles
       truncation or rotation. Reuse the view for live tool output if suitable.
@@ -157,6 +154,8 @@ not to pursue an item.
 
 ## Done
 
+- [x] PDF previews scroll continuously through all pages, rendered lazily and
+      boundedly, with fit-width default and image-like zoom (`pdf_layout.rs`).
 - [x] Image tool `image.wallpaper` (`tools/wallpaper.rs`): sets one selected local
       image as the desktop wallpaper via `gsettings` (GNOME, Unity, Budgie,
       Pantheon, Cinnamon, MATE), `plasma-apply-wallpaperimage` (KDE) or

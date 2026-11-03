@@ -1,10 +1,10 @@
-//! PDF metadata and on-demand page rendering through Poppler.
+//! PDF metadata, page sizes and on-demand page rendering through Poppler.
 
-use std::fs;
-use std::io;
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::io::{self, Read};
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use super::{Content, Previewer, Probe};
 
@@ -44,9 +44,11 @@ impl Previewer for PdfPreviewer {
             .map(|output| parse_info(&String::from_utf8_lossy(&output.stdout)))
             .unwrap_or_default();
         let pages = page_count(&metadata).unwrap_or(1);
+        let sizes = page_sizes(&probe.path, pages);
         Ok(Content::Pdf {
             path: probe.path.clone(),
             pages,
+            sizes,
             metadata,
         })
     }
@@ -63,53 +65,187 @@ fn page_count(metadata: &[(String, String)]) -> Option<usize> {
         .filter(|pages| *pages > 0)
 }
 
-/// Renders one PDF page into the shared preview cache.
-pub fn render_page(pdf: &Path, page: usize) -> io::Result<PathBuf> {
-    static TEMP_ID: AtomicUsize = AtomicUsize::new(0);
+/// Most pages whose sizes are read up front; later pages reuse the last one.
+const SIZED_PAGES: usize = 5000;
+
+/// Page sizes in points (rotation applied) for every page, padded to `pages`.
+/// Falls back to A4 when `pdfinfo` gives nothing usable.
+fn page_sizes(pdf: &Path, pages: usize) -> Vec<(f32, f32)> {
+    let read = pages.min(SIZED_PAGES);
+    let mut sizes = Command::new("pdfinfo")
+        .args(["-f", "1", "-l", &read.to_string()])
+        .arg(pdf)
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| parse_page_sizes(&String::from_utf8_lossy(&output.stdout)))
+        .unwrap_or_default();
+    let last = sizes.last().copied().unwrap_or((595.0, 842.0));
+    sizes.resize(pages, last);
+    sizes
+}
+
+/// Parses the `Page N size:` and `Page N rot:` lines of `pdfinfo -f -l`.
+fn parse_page_sizes(text: &str) -> Vec<(f32, f32)> {
+    let mut sizes: Vec<(f32, f32)> = Vec::new();
+    for line in text.lines() {
+        let Some(rest) = line.strip_prefix("Page") else {
+            continue;
+        };
+        let mut words = rest.split_whitespace();
+        let (Some(number), Some(what)) = (words.next(), words.next()) else {
+            continue;
+        };
+        let Ok(number) = number.parse::<usize>() else {
+            continue;
+        };
+        if number == 0 || number > SIZED_PAGES {
+            continue;
+        }
+        match what {
+            "size:" => {
+                let width = words.next().and_then(|w| w.parse::<f32>().ok());
+                let height = words.nth(1).and_then(|h| h.parse::<f32>().ok());
+                if let (Some(w), Some(h)) = (width, height)
+                    && w > 0.0
+                    && h > 0.0
+                {
+                    sizes.resize(number.max(sizes.len()), (w, h));
+                    sizes[number - 1] = (w, h);
+                }
+            }
+            "rot:" => {
+                let rotated = words
+                    .next()
+                    .and_then(|r| r.parse::<i32>().ok())
+                    .is_some_and(|r| r.rem_euclid(180) == 90);
+                if rotated && let Some(size) = sizes.get_mut(number - 1) {
+                    *size = (size.1, size.0);
+                }
+            }
+            _ => {}
+        }
+    }
+    sizes
+}
+
+/// One rendered page as premultiplied BGRA pixels, ready for GPUI.
+pub struct PageImage {
+    pub width: u32,
+    pub height: u32,
+    pub bgra: Vec<u8>,
+}
+
+/// Renders page `page` (one based) `width` pixels wide into memory.
+///
+/// The `pdftoppm` process is killed soon after `cancel` is set, so pages
+/// scrolled out of reach stop costing CPU.
+pub fn render_page_image(
+    pdf: &Path,
+    page: usize,
+    width: u32,
+    cancel: &AtomicBool,
+) -> io::Result<PageImage> {
     if page == 0 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "PDF page numbers start at 1",
         ));
     }
-    let cache_key = super::cache_file(pdf, "pdf")?;
-    let png = cache_key.with_extension(format!("p{page}.png"));
-    if png.is_file() && fs::metadata(&png)?.len() > 0 {
-        return Ok(png);
-    }
-    let id = TEMP_ID.fetch_add(1, Ordering::Relaxed);
-    let prefix = png.with_file_name(format!(".fyle-pdf-{}-{page}-{id}", std::process::id()));
-    let generated = prefix.with_extension("png");
-    let output = Command::new("pdftoppm")
+    let mut child = Command::new("pdftoppm")
         .args([
-            "-png",
             "-singlefile",
             "-f",
             &page.to_string(),
             "-l",
             &page.to_string(),
-            "-scale-to",
-            "1200",
+            "-scale-to-x",
+            &width.to_string(),
+            "-scale-to-y",
+            "-1",
         ])
         .arg(pdf)
-        .arg(&prefix)
-        .output()?;
-    if !output.status.success() || !generated.is_file() {
-        let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut stdout = child.stdout.take().expect("stdout is piped");
+    let mut stderr = child.stderr.take().expect("stderr is piped");
+    let pixels = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        stdout.read_to_end(&mut bytes).map(|_| bytes)
+    });
+    let errors = std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stderr.read_to_string(&mut text);
+        text
+    });
+    let status = loop {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
+        }
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        std::thread::sleep(Duration::from_millis(8));
+    };
+    let bytes = pixels
+        .join()
+        .map_err(|_| io::Error::other("pdftoppm reader panicked"))??;
+    let message = errors.join().unwrap_or_default();
+    if !status.success() {
+        let message = message.trim();
         return Err(io::Error::other(if message.is_empty() {
-            "pdftoppm failed".to_string()
+            "pdftoppm failed"
         } else {
             message
         }));
     }
-    match fs::rename(&generated, &png) {
-        Ok(()) => Ok(png),
-        Err(_e) if png.is_file() => {
-            let _ = fs::remove_file(&generated);
-            Ok(png)
+    parse_ppm(&bytes)
+}
+
+/// Decodes a binary PPM (`P6`, 8 bit) into BGRA pixels.
+fn parse_ppm(bytes: &[u8]) -> io::Result<PageImage> {
+    let bad = || io::Error::new(io::ErrorKind::InvalidData, "unexpected pdftoppm output");
+    let mut at = 0;
+    let mut token = || -> Option<&[u8]> {
+        while bytes.get(at)?.is_ascii_whitespace() {
+            at += 1;
         }
-        Err(e) => Err(e),
+        let start = at;
+        while !bytes.get(at)?.is_ascii_whitespace() {
+            at += 1;
+        }
+        let word = &bytes[start..at];
+        at += 1;
+        Some(word)
+    };
+    let number =
+        |word: Option<&[u8]>| -> Option<u32> { std::str::from_utf8(word?).ok()?.parse().ok() };
+    if token() != Some(b"P6") {
+        return Err(bad());
     }
+    let width = number(token()).ok_or_else(bad)?;
+    let height = number(token()).ok_or_else(bad)?;
+    if number(token()) != Some(255) || width == 0 || height == 0 {
+        return Err(bad());
+    }
+    let len = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|n| n.checked_mul(3))
+        .ok_or_else(bad)?;
+    let rgb = bytes.get(at..at + len).ok_or_else(bad)?;
+    let mut bgra = Vec::with_capacity(len / 3 * 4);
+    for pixel in rgb.as_chunks::<3>().0 {
+        bgra.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
+    }
+    Ok(PageImage {
+        width,
+        height,
+        bgra,
+    })
 }
 
 /// The interesting lines of `pdfinfo` output.
@@ -137,7 +273,7 @@ fn parse_info(text: &str) -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PdfPreviewer, page_count, parse_info};
+    use super::{PdfPreviewer, page_count, parse_info, parse_page_sizes, parse_ppm};
     use crate::preview::{Previewer, Probe};
     use std::path::PathBuf;
 
@@ -181,5 +317,35 @@ mod tests {
         assert!(PdfPreviewer.matches(&probe("pdf", b"")));
         assert!(PdfPreviewer.matches(&probe("", b"%PDF-1.7\n")));
         assert!(!PdfPreviewer.matches(&probe("txt", b"hello")));
+    }
+
+    #[test]
+    fn page_sizes_apply_rotation_and_fractions() {
+        let text = "Pages:           3\nPage    1 size: 595.276 x 841.89 pts (A4)\n\
+                    Page    1 rot:  0\nPage    2 size: 200 x 100 pts\nPage    2 rot:  90\n\
+                    Page    3 size: nonsense\n";
+        assert_eq!(parse_page_sizes(text), [(595.276, 841.89), (100.0, 200.0)]);
+        assert!(parse_page_sizes("").is_empty());
+    }
+
+    #[test]
+    fn ppm_becomes_opaque_bgra() {
+        let mut ppm = b"P6\n2 1\n255\n".to_vec();
+        ppm.extend_from_slice(&[1, 2, 3, 4, 5, 6]);
+        let image = parse_ppm(&ppm).unwrap();
+        assert_eq!((image.width, image.height), (2, 1));
+        assert_eq!(image.bgra, [3, 2, 1, 255, 6, 5, 4, 255]);
+    }
+
+    #[test]
+    fn malformed_ppm_is_rejected() {
+        for bytes in [
+            &b""[..],
+            b"P5\n1 1\n255\nx",
+            b"P6\n2 2\n255\nabc",
+            b"P6\n0 1\n255\n",
+        ] {
+            assert!(parse_ppm(bytes).is_err());
+        }
     }
 }

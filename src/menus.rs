@@ -329,10 +329,10 @@ impl Cmd {
             Cmd::ZoomIn => "Zoom In",
             Cmd::ZoomOut => "Zoom Out",
             Cmd::ZoomReset => "Reset Zoom",
-            Cmd::ImageZoomIn => "Zoom Image In",
-            Cmd::ImageZoomOut => "Zoom Image Out",
-            Cmd::ImageFit => "Fit Image",
-            Cmd::ImageActualSize => "Image Actual Size",
+            Cmd::ImageZoomIn => "Zoom Preview In",
+            Cmd::ImageZoomOut => "Zoom Preview Out",
+            Cmd::ImageFit => "Fit Preview",
+            Cmd::ImageActualSize => "Preview Actual Size",
             Cmd::EditShortcuts => "Edit Keyboard Shortcuts…",
             Cmd::ManageRemotes => "Manage Remotes…",
         }
@@ -389,10 +389,10 @@ impl Cmd {
             Cmd::ZoomIn => "Zoom in UI",
             Cmd::ZoomOut => "Zoom out UI",
             Cmd::ZoomReset => "Reset UI zoom",
-            Cmd::ImageZoomIn => "Zoom in the image preview",
-            Cmd::ImageZoomOut => "Zoom out the image preview",
-            Cmd::ImageFit => "Fit the image preview to the pane",
-            Cmd::ImageActualSize => "Show the image preview at 100%",
+            Cmd::ImageZoomIn => "Zoom in the image or PDF preview",
+            Cmd::ImageZoomOut => "Zoom out the image or PDF preview",
+            Cmd::ImageFit => "Fit the image preview to the pane, or the PDF to its width",
+            Cmd::ImageActualSize => "Show the image or PDF preview at 100%",
             other => other.label(),
         }
     }
@@ -497,7 +497,7 @@ impl Cmd {
             Cmd::ImageZoomIn | Cmd::ImageZoomOut | Cmd::ImageFit | Cmd::ImageActualSize
         ) && !state.image_preview
         {
-            return Some("Only for image previews");
+            return Some("Only for image and PDF previews");
         }
         if self == Cmd::ClearColumnFilters && !state.has_column_filters {
             return Some("There are no column filters");
@@ -1119,7 +1119,7 @@ mod tests {
     }
 
     #[test]
-    fn image_zoom_commands_need_an_image_preview() {
+    fn zoom_commands_need_an_image_or_pdf_preview() {
         let idle = State::default();
         let image = State {
             image_preview: true,
@@ -1131,7 +1131,10 @@ mod tests {
             Cmd::ImageFit,
             Cmd::ImageActualSize,
         ] {
-            assert_eq!(cmd.unavailable(&idle), Some("Only for image previews"));
+            assert_eq!(
+                cmd.unavailable(&idle),
+                Some("Only for image and PDF previews")
+            );
             assert_eq!(cmd.unavailable(&image), None);
         }
     }

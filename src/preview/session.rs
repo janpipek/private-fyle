@@ -61,10 +61,7 @@ pub struct PreviewSession {
     line: Option<u64>,
     state: State,
     generation: u64,
-    pdf_generation: u64,
     sheet_generation: u64,
-    pdf_page: usize,
-    pdf_result: Option<Result<PathBuf, String>>,
     sheet_index: usize,
     sheet: Option<Result<Sheet, String>>,
     load_cancel: Option<Arc<AtomicBool>>,
@@ -77,10 +74,7 @@ impl Default for PreviewSession {
             line: None,
             state: State::Empty,
             generation: 0,
-            pdf_generation: 0,
             sheet_generation: 0,
-            pdf_page: 1,
-            pdf_result: None,
             sheet_index: 0,
             sheet: None,
             load_cancel: None,
@@ -104,16 +98,6 @@ impl PreviewSession {
     /// Search-hit line to reveal without changing the target.
     pub fn line(&self) -> Option<u64> {
         self.line
-    }
-
-    /// Selected one-based PDF page.
-    pub fn pdf_page(&self) -> usize {
-        self.pdf_page
-    }
-
-    /// Rendered page path or its error, absent while rendering.
-    pub fn pdf_result(&self) -> &Option<Result<PathBuf, String>> {
-        &self.pdf_result
     }
 
     /// Selected zero-based workbook sheet.
@@ -162,7 +146,6 @@ impl PreviewSession {
         }
         self.generation = self.generation.wrapping_add(1);
         self.cancel_load();
-        self.pdf_generation = self.pdf_generation.wrapping_add(1);
         self.sheet_generation = self.sheet_generation.wrapping_add(1);
         self.state = State::Empty;
         TargetChange::Reset(None)
@@ -177,9 +160,8 @@ impl PreviewSession {
         }
     }
 
-    /// Invalidates pending PDF and workbook subreads without discarding completed data.
+    /// Invalidates pending workbook subreads without discarding completed data.
     pub fn suspend_navigation(&mut self) {
-        self.pdf_generation = self.pdf_generation.wrapping_add(1);
         self.sheet_generation = self.sheet_generation.wrapping_add(1);
     }
 
@@ -205,10 +187,7 @@ impl PreviewSession {
     fn reset(&mut self) -> TargetChange {
         self.cancel_load();
         self.generation = self.generation.wrapping_add(1);
-        self.pdf_generation = self.pdf_generation.wrapping_add(1);
         self.sheet_generation = self.sheet_generation.wrapping_add(1);
-        self.pdf_page = 1;
-        self.pdf_result = None;
         self.sheet_index = 0;
         self.sheet = None;
         let request = self
@@ -260,53 +239,6 @@ impl PreviewSession {
             }
             Err(error) => State::Failed(error),
         };
-        true
-    }
-
-    /// Schedules the selected PDF page, invalidating earlier renders.
-    pub fn render_pdf(&mut self) -> Option<Request> {
-        let State::Ready(preview) = &self.state else {
-            return None;
-        };
-        let Content::Pdf { path, .. } = &preview.content else {
-            return None;
-        };
-        self.pdf_generation = self.pdf_generation.wrapping_add(1);
-        self.pdf_result = None;
-        Some(Request {
-            path: path.clone(),
-            index: self.pdf_page,
-            generation: self.pdf_generation,
-            identity: None,
-            cancel: Arc::new(AtomicBool::new(false)),
-        })
-    }
-
-    /// Moves within PDF bounds; a boundary press schedules no work.
-    pub fn change_pdf_page(&mut self, delta: isize) -> Option<Request> {
-        let State::Ready(preview) = &self.state else {
-            return None;
-        };
-        let Content::Pdf { pages, .. } = &preview.content else {
-            return None;
-        };
-        let page = self
-            .pdf_page
-            .saturating_add_signed(delta)
-            .clamp(1, (*pages).max(1));
-        if page == self.pdf_page {
-            return None;
-        }
-        self.pdf_page = page;
-        self.render_pdf()
-    }
-
-    /// Accepts a render only for the current page and request generation.
-    pub fn complete_pdf(&mut self, request: &Request, result: Result<PathBuf, String>) -> bool {
-        if request.generation != self.pdf_generation || request.index != self.pdf_page {
-            return false;
-        }
-        self.pdf_result = Some(result);
         true
     }
 
@@ -391,6 +323,7 @@ mod tests {
         preview(Content::Pdf {
             path: PathBuf::from("sample.pdf"),
             pages: 3,
+            sizes: vec![(595.0, 842.0); 3],
             metadata: Vec::new(),
         })
     }
@@ -501,42 +434,7 @@ mod tests {
     }
 
     #[test]
-    fn pdf_bounds_errors_and_stale_renders_are_model_decisions() {
-        let mut session = PreviewSession::default();
-        assert!(session.change_pdf_page(1).is_none());
-        let load = select(&mut session, "pdf");
-        assert!(session.complete(&load, Ok(pdf())));
-        let first = session.render_pdf().unwrap();
-        assert!(session.change_pdf_page(-1).is_none());
-        let last = session.change_pdf_page(isize::MAX).unwrap();
-        assert_eq!(last.index, 3);
-        assert!(session.change_pdf_page(1).is_none());
-        assert!(!session.complete_pdf(&first, Ok("old.png".into())));
-        assert!(session.complete_pdf(&last, Err("render failed".into())));
-        assert!(matches!(session.pdf_result(), Some(Err(error)) if error == "render failed"));
-        let back = session.change_pdf_page(isize::MIN).unwrap();
-        assert_eq!(back.index, 1);
-        assert!(session.pdf_result().is_none());
-        assert!(!session.complete_pdf(&first, Ok("old.png".into())));
-        assert!(session.complete_pdf(&back, Ok("new.png".into())));
-        let _ = session.reload();
-        assert_eq!(session.pdf_page(), 1);
-        assert!(session.pdf_result().is_none());
-        assert!(!session.complete_pdf(&back, Err("obsolete".into())));
-    }
-
-    #[test]
-    fn suspending_preview_rejects_pending_pdf_and_sheet_work_then_resumes() {
-        let mut pdf_session = PreviewSession::default();
-        let load = select(&mut pdf_session, "pdf");
-        assert!(pdf_session.complete(&load, Ok(pdf())));
-        let pending_page = pdf_session.render_pdf().unwrap();
-        pdf_session.suspend_navigation();
-        assert!(!pdf_session.complete_pdf(&pending_page, Ok("stale.png".into())));
-        let resumed_page = pdf_session.render_pdf().unwrap();
-        assert_ne!(pending_page.generation, resumed_page.generation);
-        assert!(pdf_session.complete_pdf(&resumed_page, Ok("current.png".into())));
-
+    fn suspending_preview_rejects_pending_sheet_work_then_resumes() {
         let mut sheet_session = PreviewSession::default();
         let load = select(&mut sheet_session, "workbook");
         assert!(sheet_session.complete(&load, Ok(workbook())));

@@ -290,8 +290,8 @@ concern. A reader should be able to request a bounded region or batch and report
 whether more data is available; a view decides which rows, pages or sheets to
 request. Request identity must let the controller reject stale results. The
 current single-page/single-sheet `PreviewSession` should not force future readers
-to load whole files or restrict rendering to only one in-flight resource, but
-continuous PDF scrolling and larger samples remain separate TODO features.
+to load whole files or restrict rendering to only one in-flight resource, and
+continuous PDF scrolling now builds on that (`pdf_layout.rs`); larger samples remain a separate TODO feature.
 
 Remote quick view, native Open With, drag-and-drop and edited-copy upload share a
 source-versus-local-copy problem. A materialization result needs to retain the

@@ -56,6 +56,7 @@ mod palette;
 mod palette_view;
 mod panel;
 mod panels;
+mod pdf_layout;
 mod places;
 mod presentation_view;
 mod preview;
