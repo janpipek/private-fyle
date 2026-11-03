@@ -37,6 +37,11 @@ not to pursue an item.
 - [ ] Open With on Linux, follow-ups: offer it on downloaded copies of remote
       files (still refused on remote folders); launching a `Terminal=true`
       application is only unit-tested.
+- [ ] Idea: a "Send…" menu for the selected files, as other file managers
+      have: attach to a new e-mail, share through instant-messaging apps,
+      send to a Bluetooth device, and similar targets. Decide which targets to
+      offer, how to discover them (desktop portals, `xdg-email`, installed
+      apps), and how remote files and directories are handled.
 - [ ] Idea: grouped files for related assets, such as RAW/JPEG/XMP photos,
       video/subtitle pairs, audio/lyrics pairs and split archives. Decide
       format-aware pairing rules and an optional panel presentation independent
