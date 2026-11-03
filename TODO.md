@@ -85,6 +85,12 @@ not to pursue an item.
       outside quotes, fall back to the extension. Optionally detect a header
       row and Latin-1/UTF-16 encodings; share the sniffer with tabular
       conversions in Tools later.
+- [ ] Idea: in icon view, Ctrl-+/-/0 and Ctrl-wheel should also scale the
+      icons, not only the label font; today icon size is a separate setting
+      (Larger/Smaller Icons, Alt-=/Alt--, `[panels] icon_size`). Decide
+      whether Ctrl-zoom over the grid steps `icon_size` (per panel or
+      global), scales it in proportion to the font size, or merges both
+      commands.
 - [ ] Idea: let tabular previews scroll beyond the 500-row sample without
       loading a full large file. Virtualize visible rows and design bounded,
       incremental fetching separately for CSV, Parquet and spreadsheets.
