@@ -186,6 +186,26 @@ mod tests {
     }
 
     #[test]
+    fn notebook_name_survives_truncated_json_but_not_a_binary_signature() {
+        let head = br#"{"cells": [{"cell_type": "code","#;
+        let candidates = detect("demo.IPYNB", false, Some(head), None, &NativeDetector);
+        assert_eq!(candidates[0].mime, "application/x-ipynb+json");
+        assert_eq!(candidates[0].extension, Some("ipynb"));
+        assert_eq!(candidates[0].evidence, Evidence::Name);
+        assert_eq!(
+            detect(
+                "demo.ipynb",
+                false,
+                Some(b"%PDF-1.7"),
+                None,
+                &NativeDetector
+            )[0]
+            .mime,
+            "application/pdf"
+        );
+    }
+
+    #[test]
     fn injectable_detector_receives_bounded_content_and_never_directories() {
         struct Fake;
         impl Detector for Fake {

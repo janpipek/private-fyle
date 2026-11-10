@@ -174,7 +174,7 @@ Where things live (`src/`):
 | `search.rs`, `places.rs`, `breadcrumbs.rs`, `remote_labels.rs`, `rename.rs`, `openers.rs`, `terminal.rs`, `palette.rs`, `themes.rs`, `icons.rs`, `settings.rs`, `zoom.rs` | Further UI-independent models, each with tests |
 | `navigation.rs` | Per-panel request tokens, pending destinations and cancellation/completion decisions; no GUI tasks or listing I/O |
 | `settings/persistence.rs` | Config-path discovery, loading with defaults and path-qualified errors, example-file creation and comment-preserving setting saves |
-| `recognition.rs`, `recognition/` | Shared bounded filename/content recognition, ranked MIME candidates and native detector; `properties/recognition.rs` exposes candidates and evidence for local regular files; caller-owned reads and freshness |
+| `recognition.rs`, `recognition/` | Shared bounded filename/content recognition, ranked MIME candidates and native detector; caller-owned reads and freshness |
 | `apps.rs`, `windows_apps.rs`, `mime.rs`, `desktop.rs`, `mimeapps.rs`, `xdg.rs`, `ini.rs` | Open With model: `apps::Catalog` (Linux and Windows discovery) and `merge` with the openers; Windows registry associations; MIME type from shared-mime-info `globs2`/`subclasses`/`aliases`; `.desktop` parsing and `Exec` expansion; `mimeapps.list`; XDG directories |
 | `*_view.rs`, `menu_bar.rs`, `link_badge.rs`, `theme_picker.rs` | Thin views |
 | `commander/remotes_view.rs`, `commander/remotes_view/` | Remote management controller, separate form rendering and dialog setup, background connection testing and saved-password status |

@@ -161,6 +161,8 @@ not to pursue an item.
       Pantheon, Cinnamon, MATE), `plasma-apply-wallpaperimage` (KDE) or
       `xfconf-query` (Xfce), chosen from `XDG_CURRENT_DESKTOP`. Other desktops
       show the row disabled, naming the detected desktop.
+- [x] Remove redundant Properties file-type clues and their separate prefix read;
+      recognize notebook filenames in the shared detector, including truncated JSON.
 - [x] Image preview zoom (`view_zoom.rs`, `image_zoom_view.rs`): Ctrl-wheel over
       the image zooms around the cursor, dragging pans, and `+` / `=`, `-`, `0`,
       `1` zoom in, out, fit and 100% while the pointer is over the image (no
@@ -228,9 +230,8 @@ not to pursue an item.
       scheduling/freshness. Remote/archive listing stays name-only; existing
       materialized Preview copies may refine their type. A likelihood-ordered
       "View as…" selector remains a separate idea above. Added guarded BMP/TIFF,
-      7z/RAR, xz/bzip2/zstd and RIFF AVI clues, MIME alias canonicalization, and
-      a Properties group showing ranked MIME/evidence clues for local regular
-      files; signature prefixes are not format validation.
+      7z/RAR, xz/bzip2/zstd and RIFF AVI clues, MIME alias canonicalization;
+      signature prefixes are not format validation.
 
 - [x] Audio/ID3 Properties: extend the existing bounded ffprobe tag reader
       with album artist, composer, disc, comment and copyright alongside title,
