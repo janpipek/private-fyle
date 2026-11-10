@@ -8,7 +8,7 @@ mod files;
 mod hostkey_view;
 mod jobs;
 mod keymap_view;
-mod keys;
+pub mod keys;
 mod location;
 mod menus;
 mod navigation;
@@ -666,6 +666,7 @@ impl Render for Commander {
             .on_action(cx.listener(Self::select_all))
             .on_action(cx.listener(Self::invert_selection))
             .on_action(cx.listener(Self::select_pattern))
+            .on_action(cx.listener(Self::deselect_pattern))
             .on_action(cx.listener(|this, _: &SortByName, _, cx| this.sort_by(Cmd::SortByName, cx)))
             .on_action(cx.listener(|this, _: &SortByExt, _, cx| this.sort_by(Cmd::SortByExt, cx)))
             .on_action(cx.listener(|this, _: &SortBySize, _, cx| this.sort_by(Cmd::SortBySize, cx)))
@@ -688,6 +689,18 @@ impl Render for Commander {
             .on_action(cx.listener(Self::zoom_in))
             .on_action(cx.listener(Self::zoom_out))
             .on_action(cx.listener(Self::zoom_reset))
+            .on_action(cx.listener(|this, _: &keys::ImageZoomIn, _, cx| {
+                this.zoom_image(crate::preview_view::ImageZoomCommand::In, cx)
+            }))
+            .on_action(cx.listener(|this, _: &keys::ImageZoomOut, _, cx| {
+                this.zoom_image(crate::preview_view::ImageZoomCommand::Out, cx)
+            }))
+            .on_action(cx.listener(|this, _: &keys::ImageFit, _, cx| {
+                this.zoom_image(crate::preview_view::ImageZoomCommand::Fit, cx)
+            }))
+            .on_action(cx.listener(|this, _: &keys::ImageActualSize, _, cx| {
+                this.zoom_image(crate::preview_view::ImageZoomCommand::ActualSize, cx)
+            }))
             .on_action(cx.listener(Self::quit))
             .on_scroll_wheel(cx.listener(|this, event: &ScrollWheelEvent, _, cx| {
                 // Ctrl-wheel zooms like Ctrl-+ / Ctrl--.

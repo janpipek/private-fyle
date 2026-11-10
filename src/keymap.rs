@@ -235,6 +235,7 @@ fn action_id(cmd: Cmd) -> &'static str {
         Cmd::SelectAll => "SelectAll",
         Cmd::InvertSelection => "InvertSelection",
         Cmd::SelectPattern => "SelectPattern",
+        Cmd::DeselectPattern => "DeselectPattern",
         Cmd::Unmark => "Unmark",
         Cmd::ClearSelection => "ClearSelection",
         Cmd::Filter => "Filter",
@@ -292,6 +293,10 @@ fn action_id(cmd: Cmd) -> &'static str {
         Cmd::ZoomIn => "ZoomIn",
         Cmd::ZoomOut => "ZoomOut",
         Cmd::ZoomReset => "ZoomReset",
+        Cmd::ImageZoomIn => "ImageZoomIn",
+        Cmd::ImageZoomOut => "ImageZoomOut",
+        Cmd::ImageFit => "ImageFit",
+        Cmd::ImageActualSize => "ImageActualSize",
     }
 }
 
@@ -311,6 +316,7 @@ fn default_binding(cmd: Cmd) -> (&'static str, KeyContext) {
         Cmd::SelectAll => ("secondary-a", panel),
         Cmd::InvertSelection => ("*", panel),
         Cmd::SelectPattern => ("+", panel),
+        Cmd::DeselectPattern => ("-", panel),
         Cmd::Unmark => ("escape", panel),
         Cmd::ToolsMenu => ("f2", panel),
         Cmd::YankFiles => ("secondary-c", panel),
@@ -346,6 +352,10 @@ fn default_binding(cmd: Cmd) -> (&'static str, KeyContext) {
         Cmd::ZoomIn => ("secondary-=", global),
         Cmd::ZoomOut => ("secondary--", global),
         Cmd::ZoomReset => ("secondary-0", global),
+        Cmd::ImageZoomIn => ("+", KeyContext::Preview),
+        Cmd::ImageZoomOut => ("-", KeyContext::Preview),
+        Cmd::ImageFit => ("0", KeyContext::Preview),
+        Cmd::ImageActualSize => ("1", KeyContext::Preview),
         Cmd::Quit => ("f10", global),
         Cmd::Help => ("f1", global),
         Cmd::CancelJobs => ("ctrl-shift-c", global),
@@ -377,6 +387,7 @@ fn default_keys(action: &str) -> Vec<&'static str> {
             keys.push("secondary-+");
             keys.push("secondary-shift-=");
         }
+        Cmd::ImageZoomIn => keys.push("="),
         Cmd::Quit => keys.push("secondary-q"),
         _ => {}
     }
@@ -409,7 +420,12 @@ fn normalize_keys(keys: &str) -> Option<String> {
         return None;
     }
     for token in &tokens {
-        if token == "alt--" || token == "shift--" || token == "ctrl--" || token == "secondary--" {
+        if token == "-"
+            || token == "alt--"
+            || token == "shift--"
+            || token == "ctrl--"
+            || token == "secondary--"
+        {
             continue;
         }
         let parts: Vec<&str> = token.split('-').collect();
@@ -432,7 +448,7 @@ fn normalize_keys(keys: &str) -> Option<String> {
     let mut normalized = Vec::with_capacity(tokens.len());
     for token in tokens {
         let parts = token.split('-').collect::<Vec<_>>();
-        if parts.len() < 2 || token.ends_with("--") {
+        if token == "-" || parts.len() < 2 || token.ends_with("--") {
             normalized.push(token);
             continue;
         }
@@ -588,6 +604,15 @@ mod tests {
                 .any(|command| command.action == "RemoveColumn")
         );
         assert!(commands().iter().any(|command| command.action == "Copy"));
+    }
+
+    #[test]
+    fn accepts_plain_hyphen_shortcut() {
+        let mut editor = Editor::default();
+        editor
+            .set("DeselectPattern", "-", KeyContext::Panel)
+            .expect("valid binding");
+        assert_eq!(super::normalize_keys("-"), Some("-".to_string()));
     }
 
     #[test]

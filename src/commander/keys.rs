@@ -45,6 +45,7 @@ actions!(
         SelectAll,
         InvertSelection,
         SelectPattern,
+        DeselectPattern,
         SortByName,
         SortByExt,
         SortBySize,
@@ -79,6 +80,10 @@ actions!(
         ZoomIn,
         ZoomOut,
         ZoomReset,
+        ImageZoomIn,
+        ImageZoomOut,
+        ImageFit,
+        ImageActualSize,
         EditShortcuts,
         ManageRemotes,
         Quit,
@@ -118,6 +123,8 @@ pub const CONTEXT: &str = "Commander";
 pub const TABLE_CONTEXT: &str = "Commander > DataTable";
 /// The icon grid's equivalent of [`TABLE_CONTEXT`].
 pub const GRID_CONTEXT: &str = "Commander > IconGrid";
+/// The focused image preview, whose keys must not reach the panels.
+pub const PREVIEW_CONTEXT: &str = "ImagePreview";
 
 /// The range occupied by user bindings in the app's ordered keymap.
 #[derive(Default)]
@@ -155,6 +162,7 @@ fn user_key_bindings(
             KeyContext::Panel => &[TABLE_CONTEXT, GRID_CONTEXT],
             KeyContext::Global => &[CONTEXT],
             KeyContext::Editor => &["EditorPane"],
+            KeyContext::Preview => &[PREVIEW_CONTEXT],
         };
         for context in contexts {
             // The built-in quit shortcut has no context so it also works in dialogs.
@@ -253,6 +261,7 @@ fn panel_bindings(context: &'static str, tree_keys: bool) -> Vec<KeyBinding> {
         KeyBinding::new("secondary-a", SelectAll, context),
         KeyBinding::new("*", InvertSelection, context),
         KeyBinding::new("+", SelectPattern, context),
+        KeyBinding::new("-", DeselectPattern, context),
         KeyBinding::new("f2", ToolsMenu, context),
         KeyBinding::new("secondary-c", YankFiles, context),
         KeyBinding::new("secondary-x", CutFiles, context),
@@ -318,6 +327,14 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("f10", Quit, ctx),
         KeyBinding::new("secondary-q", Quit, None),
         KeyBinding::new("ctrl-shift-c", CancelJobs, ctx),
+    ]);
+    let preview = Some(PREVIEW_CONTEXT);
+    cx.bind_keys([
+        KeyBinding::new("+", ImageZoomIn, preview),
+        KeyBinding::new("=", ImageZoomIn, preview),
+        KeyBinding::new("-", ImageZoomOut, preview),
+        KeyBinding::new("0", ImageFit, preview),
+        KeyBinding::new("1", ImageActualSize, preview),
     ]);
 }
 
@@ -387,6 +404,7 @@ pub fn action_for(cmd: Cmd) -> Box<dyn Action> {
         Cmd::SelectAll => Box::new(SelectAll),
         Cmd::InvertSelection => Box::new(InvertSelection),
         Cmd::SelectPattern => Box::new(SelectPattern),
+        Cmd::DeselectPattern => Box::new(DeselectPattern),
         Cmd::SortByName => Box::new(SortByName),
         Cmd::SortByExt => Box::new(SortByExt),
         Cmd::SortBySize => Box::new(SortBySize),
@@ -399,6 +417,10 @@ pub fn action_for(cmd: Cmd) -> Box<dyn Action> {
         Cmd::ZoomIn => Box::new(ZoomIn),
         Cmd::ZoomOut => Box::new(ZoomOut),
         Cmd::ZoomReset => Box::new(ZoomReset),
+        Cmd::ImageZoomIn => Box::new(ImageZoomIn),
+        Cmd::ImageZoomOut => Box::new(ImageZoomOut),
+        Cmd::ImageFit => Box::new(ImageFit),
+        Cmd::ImageActualSize => Box::new(ImageActualSize),
         Cmd::EditShortcuts => Box::new(EditShortcuts),
         Cmd::ManageRemotes => Box::new(ManageRemotes),
     }
