@@ -298,6 +298,68 @@ impl Document {
     }
 }
 
+/// Shortest scrollbar thumb, so it stays grabbable on long documents.
+pub const MIN_THUMB: f32 = 24.0;
+
+/// The vertical scrollbar thumb, in viewport pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Thumb {
+    pub top: f32,
+    pub length: f32,
+    /// How far the thumb top can move.
+    travel: f32,
+    /// How far the content can scroll.
+    range: f32,
+}
+
+impl Thumb {
+    /// The thumb for a content height, or `None` when everything fits.
+    pub fn new(content_height: f32, viewport_height: f32, scroll_y: f32) -> Option<Self> {
+        if content_height <= viewport_height || viewport_height <= 0.0 {
+            return None;
+        }
+        let length = (viewport_height * viewport_height / content_height)
+            .max(MIN_THUMB)
+            .min(viewport_height);
+        let travel = viewport_height - length;
+        let range = content_height - viewport_height;
+        let top = if travel > 0.0 {
+            scroll_y.clamp(0.0, range) / range * travel
+        } else {
+            0.0
+        };
+        Some(Self {
+            top,
+            length,
+            travel,
+            range,
+        })
+    }
+
+    pub fn contains(&self, y: f32) -> bool {
+        (self.top..=self.top + self.length).contains(&y)
+    }
+
+    /// Where a press at `y` grabs the thumb: the offset from its top. A press
+    /// on the track outside the thumb grabs its middle, so the thumb jumps
+    /// under the pointer.
+    pub fn grab(&self, y: f32) -> f32 {
+        if self.contains(y) {
+            y - self.top
+        } else {
+            self.length / 2.0
+        }
+    }
+
+    /// The scroll offset that puts the thumb's top at `top`.
+    pub fn scroll_for(&self, top: f32) -> f32 {
+        if self.travel <= 0.0 {
+            return 0.0;
+        }
+        top.clamp(0.0, self.travel) / self.travel * self.range
+    }
+}
+
 /// Pixel width to render a page at: its on-screen width times the display
 /// scale factor, reduced so the page stays below `max_pixels`.
 pub fn render_width(page: (f32, f32), shown_width: f32, scale_factor: f32, max_pixels: u64) -> u32 {
@@ -414,8 +476,8 @@ mod tests {
     use std::collections::HashMap;
 
     use super::{
-        Cached, Document, GAP, MAX_CACHED, MAX_ZOOM, PAD, Scroll, Situation, Zoom, plan,
-        render_width, satisfies,
+        Cached, Document, GAP, MAX_CACHED, MAX_ZOOM, MIN_THUMB, PAD, Scroll, Situation, Thumb,
+        Zoom, plan, render_width, satisfies,
     };
 
     fn doc(count: usize) -> Document {
@@ -675,5 +737,46 @@ mod tests {
         let plan = fixture.plan(&[(0, 100)], true, 0);
         assert_eq!(plan.evict, [2]);
         assert!(!plan.is_empty());
+    }
+
+    #[test]
+    fn thumb_is_absent_when_the_content_fits() {
+        assert_eq!(Thumb::new(100.0, 100.0, 0.0), None);
+        assert_eq!(Thumb::new(50.0, 100.0, 0.0), None);
+    }
+
+    #[test]
+    fn thumb_spans_the_track_with_the_scroll() {
+        // 1000 px of content in a 100 px viewport: a 24 px minimum thumb.
+        let start = Thumb::new(1000.0, 100.0, 0.0).expect("content overflows");
+        assert_eq!((start.top, start.length), (0.0, MIN_THUMB));
+        let end = Thumb::new(1000.0, 100.0, 900.0).expect("content overflows");
+        assert_eq!(end.top, 100.0 - MIN_THUMB);
+        let past = Thumb::new(1000.0, 100.0, 5000.0).expect("content overflows");
+        assert_eq!(past.top, end.top);
+    }
+
+    #[test]
+    fn thumb_position_maps_back_to_the_whole_document() {
+        let thumb = Thumb::new(400.0, 200.0, 0.0).expect("content overflows");
+        assert_eq!(thumb.length, 100.0);
+        assert_eq!(thumb.scroll_for(0.0), 0.0);
+        assert_eq!(thumb.scroll_for(50.0), 100.0);
+        assert_eq!(thumb.scroll_for(100.0), 200.0);
+        // Dragging past either end stops at the document's ends.
+        assert_eq!(thumb.scroll_for(-30.0), 0.0);
+        assert_eq!(thumb.scroll_for(500.0), 200.0);
+    }
+
+    #[test]
+    fn grabbing_the_track_centers_the_thumb_under_the_pointer() {
+        let thumb = Thumb::new(400.0, 200.0, 100.0).expect("content overflows");
+        assert_eq!(thumb.top, 50.0);
+        // On the thumb: keep the offset, so it does not jump.
+        assert_eq!(thumb.grab(70.0), 20.0);
+        // On the track below it: the thumb's middle goes to the pointer.
+        let grab = thumb.grab(190.0);
+        assert_eq!(grab, 50.0);
+        assert_eq!(thumb.scroll_for(190.0 - grab), 200.0);
     }
 }

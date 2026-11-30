@@ -16,7 +16,7 @@ use super::PreviewPane;
 use super::media::ImageZoomCommand;
 use crate::image_zoom_view::ImageGeometry;
 use crate::pdf_layout::{
-    ACTUAL_SCALE, Cached, Document, MAX_PAGE_PIXELS, Plan, Scroll, Situation, Zoom, plan,
+    ACTUAL_SCALE, Cached, Document, MAX_PAGE_PIXELS, Plan, Scroll, Situation, Thumb, Zoom, plan,
     render_width,
 };
 use crate::preview::session::State;
@@ -27,6 +27,8 @@ use crate::preview::{Content, render_page_image};
 const SETTLE: Duration = Duration::from_millis(150);
 /// Scroll distance of one wheel line.
 const LINE: f32 = 40.0;
+/// Width of the strip at the right edge that acts as the scrollbar track.
+const TRACK: f32 = 12.0;
 
 struct Page {
     image: Arc<RenderImage>,
@@ -56,6 +58,8 @@ pub struct PdfState {
     /// Bumped when the document changes; older render results are dropped.
     generation: u64,
     drag_last: Option<Point<Pixels>>,
+    /// While the scrollbar thumb is dragged: the pointer's offset from its top.
+    thumb_grab: Option<f32>,
 }
 
 impl Default for PdfState {
@@ -72,6 +76,7 @@ impl Default for PdfState {
             _settle: Task::ready(()),
             generation: 0,
             drag_last: None,
+            thumb_grab: None,
         }
     }
 }
@@ -132,6 +137,7 @@ impl PdfState {
         self.settled = true;
         self._settle = Task::ready(());
         self.drag_last = None;
+        self.thumb_grab = None;
         self.generation = self.generation.wrapping_add(1);
     }
 }
@@ -295,7 +301,53 @@ impl PreviewPane {
         self.pdf.drag_last = Some(position);
     }
 
+    /// The scrollbar thumb of the current view, with the viewport's bounds.
+    fn pdf_thumb(&self) -> Option<(Thumb, Bounds<Pixels>)> {
+        let doc = self.pdf.doc.as_ref()?;
+        let bounds = self.image.geometry().bounds.get()?;
+        let viewport = self.viewport();
+        let frame = doc.frame(self.pdf.zoom, viewport.0);
+        let scroll = doc.clamp(frame, self.pdf.scroll, viewport);
+        let thumb = Thumb::new(doc.content_size(frame).1, viewport.1, scroll.y)?;
+        Some((thumb, bounds))
+    }
+
+    /// Grabs the scrollbar when `position` is on its track, jumping there
+    /// when it misses the thumb. Returns whether the press was taken.
+    pub(super) fn pdf_press_scrollbar(
+        &mut self,
+        position: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some((thumb, bounds)) = self.pdf_thumb() else {
+            return false;
+        };
+        if position.x < bounds.origin.x + bounds.size.width - px(TRACK) {
+            return false;
+        }
+        let y = f32::from(position.y - bounds.origin.y);
+        let grab = thumb.grab(y);
+        self.pdf.thumb_grab = Some(grab);
+        self.pdf_scroll_thumb(thumb, y - grab, cx);
+        true
+    }
+
+    fn pdf_scroll_thumb(&mut self, thumb: Thumb, top: f32, cx: &mut Context<Self>) {
+        let y = thumb.scroll_for(top);
+        if y != self.pdf.scroll.y {
+            self.pdf.scroll.y = y;
+            cx.notify();
+        }
+    }
+
     pub(super) fn pdf_drag_to(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        if let Some(grab) = self.pdf.thumb_grab {
+            if let Some((thumb, bounds)) = self.pdf_thumb() {
+                let y = f32::from(position.y - bounds.origin.y);
+                self.pdf_scroll_thumb(thumb, y - grab, cx);
+            }
+            return;
+        }
         if let Some(last) = self.pdf.drag_last.replace(position) {
             self.pdf_scroll_by(
                 f32::from(last.x - position.x),
@@ -307,6 +359,7 @@ impl PreviewPane {
 
     pub(super) fn pdf_end_drag(&mut self) {
         self.pdf.drag_last = None;
+        self.pdf.thumb_grab = None;
     }
 
     /// Starts, cancels and frees page renders to match the current view.
@@ -599,16 +652,13 @@ impl Element for PdfPages {
             });
         }
         let (_, content_height) = self.doc.content_size(frame);
-        let thumb = (content_height > viewport.1).then(|| {
-            let length = (viewport.1 * viewport.1 / content_height).max(24.0);
-            let travel = (viewport.1 - length).max(0.0);
-            let top = scroll.y / (content_height - viewport.1) * travel;
+        let thumb = Thumb::new(content_height, viewport.1, scroll.y).map(|thumb| {
             Bounds::new(
                 point(
                     bounds.origin.x + bounds.size.width - px(6.),
-                    bounds.origin.y + px(top),
+                    bounds.origin.y + px(thumb.top),
                 ),
-                size(px(4.), px(length)),
+                size(px(4.), px(thumb.length)),
             )
         });
 
@@ -697,7 +747,11 @@ impl Element for PdfPages {
                 && event.button == MouseButton::Left
                 && bounds.contains(&event.position)
             {
-                let _ = pane.update(cx, |pane, _| pane.begin_drag(event.position));
+                let _ = pane.update(cx, |pane, cx| {
+                    if !pane.pdf_press_scrollbar(event.position, cx) {
+                        pane.begin_drag(event.position);
+                    }
+                });
             }
         });
 
