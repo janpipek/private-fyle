@@ -4,7 +4,7 @@
 # crates in mock or Copr, is still to do (TODO.md).
 
 Name:           fyle
-Version:        0.1.2
+Version:        0.1.3
 Release:        1%{?dist}
 Summary:        Two-panel file manager
 
@@ -47,6 +47,15 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.janpipek.fy
 %{_datadir}/applications/io.github.janpipek.fyle.desktop
 
 %changelog
+* Mon Nov 30 2026 Jan Pipek <janpipek@users.noreply.github.com> - 0.1.3-1
+- Show byte-level progress for copy and move
+- Scroll PDF previews continuously with zoom
+- Zoom and pan image and SVG previews
+- Add image tool to set the desktop wallpaper
+- Add Deselect by Pattern on the - key
+- Save remote passwords in the system keyring
+- Preserve raw SFTP filename bytes during file operations
+
 * Wed Oct 21 2026 Jan Pipek <janpipek@users.noreply.github.com> - 0.1.2-1
 - Confirm unknown SFTP host keys and document remote connection setup
 
