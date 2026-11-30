@@ -122,9 +122,9 @@ not to pursue an item.
       view of downloaded copies; see README): SMB (needs libsmbclient);
       connections are serialised per remote, so a long transfer blocks listing
       there (a pool would fix it); copy between two remotes; move between local
-      and remote (copy then remove); bulk rename and per-byte progress; uploading
-      edited cache copies back; search, tools, thumbnails and folder sizes on
-      remotes; automatic refresh when a remote changes;
+      and remote (copy then remove); bulk rename; per-byte progress for remote
+      transfers; uploading edited cache copies back; search, tools, thumbnails
+      and folder sizes on remotes; automatic refresh when a remote changes;
       a web view for WebDAV and a check of the Proton share-ID
       address; per-remote "Shared with me" is read-only on purpose.
 - [ ] Embedded terminal (idea, undecided): alacritty_terminal + PTY rendered

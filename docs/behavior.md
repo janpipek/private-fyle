@@ -386,7 +386,9 @@ both entries (path, type, size, modified) and offers Skip, Keep both (a
 unique name), Replace, or Merge for two directories, and can apply the
 choice to the remaining conflicts of the same kind or cancel the operation.
 Copy, move, trash and delete run in the background with progress in a jobs
-bar.
+bar. Local copy and move show files done/total and bytes done/total; the bar
+follows bytes plus a small weight per file, and cancelling stops within one
+8 MiB chunk and removes the partial file.
 
 ## Open with
 

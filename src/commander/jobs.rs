@@ -393,6 +393,19 @@ impl Commander {
                         p.done.load(Ordering::Relaxed),
                         p.total.load(Ordering::Relaxed),
                     );
+                    let (done_bytes, total_bytes) = (
+                        p.done_bytes.load(Ordering::Relaxed),
+                        p.total_bytes.load(Ordering::Relaxed),
+                    );
+                    let label = if total_bytes > 0 {
+                        format!(
+                            "{done}/{total} \u{b7} {}/{}",
+                            crate::fs_ops::format_size(done_bytes.min(total_bytes)),
+                            crate::fs_ops::format_size(total_bytes)
+                        )
+                    } else {
+                        format!("{done}/{total}")
+                    };
                     let current = p
                         .current
                         .lock()
@@ -409,7 +422,7 @@ impl Commander {
                                 ProgressBar::new(("job", job.id)).value(p.fraction() * 100.),
                             ),
                         )
-                        .child(div().flex_none().child(format!("{done}/{total}")))
+                        .child(div().flex_none().child(label))
                         .child(
                             div()
                                 .flex_1()

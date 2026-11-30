@@ -8,6 +8,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
+/// Progress reported by a transfer while it runs.
+pub enum Step<'a> {
+    /// Bytes of the current file just copied.
+    Bytes(u64),
+    /// An entry finished.
+    File(&'a Path),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TransferKind {
     Copy,
@@ -95,11 +103,11 @@ impl TransferSession {
         kind: TransferKind,
         src: &Path,
         dst: &Path,
-        on_file: &mut dyn FnMut(&Path) -> io::Result<()>,
+        on_step: &mut dyn FnMut(Step) -> io::Result<()>,
         cancelled: &dyn Fn() -> bool,
         resolve: &mut dyn FnMut(&Conflict) -> io::Result<Decision>,
     ) -> io::Result<TransferReport> {
-        self.transfer_inner(kind, src, dst, on_file, cancelled, resolve)
+        self.transfer_inner(kind, src, dst, on_step, cancelled, resolve)
     }
 
     fn transfer_inner(
@@ -107,7 +115,7 @@ impl TransferSession {
         kind: TransferKind,
         src: &Path,
         dst: &Path,
-        on_file: &mut dyn FnMut(&Path) -> io::Result<()>,
+        on_step: &mut dyn FnMut(Step) -> io::Result<()>,
         cancelled: &dyn Fn() -> bool,
         resolve: &mut dyn FnMut(&Conflict) -> io::Result<Decision>,
     ) -> io::Result<TransferReport> {
@@ -143,19 +151,19 @@ impl TransferSession {
                         skipped: 1,
                     }),
                     ConflictChoice::Cancel => Err(cancelled_error()),
-                    ConflictChoice::KeepBoth => self.keep_both(kind, src, dst, on_file, cancelled),
+                    ConflictChoice::KeepBoth => self.keep_both(kind, src, dst, on_step, cancelled),
                     ConflictChoice::Replace => {
                         validate_target(src, dst)?;
-                        replace(kind, src, dst, on_file, cancelled)
+                        replace(kind, src, dst, on_step, cancelled)
                     }
                     ConflictChoice::Merge => {
-                        self.merge(kind, src, dst, on_file, cancelled, resolve)
+                        self.merge(kind, src, dst, on_step, cancelled, resolve)
                     }
                 }
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 validate_target(src, dst)?;
-                transfer_new(kind, src, dst, on_file, cancelled)
+                transfer_new(kind, src, dst, on_step, cancelled)
             }
             Err(e) => Err(e),
         }
@@ -166,14 +174,14 @@ impl TransferSession {
         kind: TransferKind,
         src: &Path,
         dst: &Path,
-        on_file: &mut dyn FnMut(&Path) -> io::Result<()>,
+        on_step: &mut dyn FnMut(Step) -> io::Result<()>,
         cancelled: &dyn Fn() -> bool,
     ) -> io::Result<TransferReport> {
         for number in 2.. {
             check_cancelled(cancelled)?;
             let candidate = numbered_path(dst, number);
             validate_target(src, &candidate)?;
-            match transfer_new(kind, src, &candidate, on_file, cancelled) {
+            match transfer_new(kind, src, &candidate, on_step, cancelled) {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
                 result => return result,
             }
@@ -186,7 +194,7 @@ impl TransferSession {
         kind: TransferKind,
         src: &Path,
         dst: &Path,
-        on_file: &mut dyn FnMut(&Path) -> io::Result<()>,
+        on_step: &mut dyn FnMut(Step) -> io::Result<()>,
         cancelled: &dyn Fn() -> bool,
         resolve: &mut dyn FnMut(&Conflict) -> io::Result<Decision>,
     ) -> io::Result<TransferReport> {
@@ -202,7 +210,7 @@ impl TransferSession {
                 kind,
                 &item.path(),
                 &dst.join(item.file_name()),
-                on_file,
+                on_step,
                 cancelled,
                 resolve,
             )?;
@@ -318,13 +326,13 @@ fn transfer_new(
     kind: TransferKind,
     src: &Path,
     dst: &Path,
-    on_file: &mut dyn FnMut(&Path) -> io::Result<()>,
+    on_step: &mut dyn FnMut(Step) -> io::Result<()>,
     cancelled: &dyn Fn() -> bool,
 ) -> io::Result<TransferReport> {
     check_cancelled(cancelled)?;
     match kind {
-        TransferKind::Copy => copy_new(src, dst, on_file, cancelled)?,
-        TransferKind::Move => move_new(src, dst, on_file, cancelled)?,
+        TransferKind::Copy => copy_new(src, dst, on_step, cancelled)?,
+        TransferKind::Move => move_new(src, dst, on_step, cancelled)?,
     }
     Ok(TransferReport {
         complete: true,
@@ -335,14 +343,14 @@ fn transfer_new(
 fn copy_new(
     src: &Path,
     dst: &Path,
-    on_file: &mut dyn FnMut(&Path) -> io::Result<()>,
+    on_step: &mut dyn FnMut(Step) -> io::Result<()>,
     cancelled: &dyn Fn() -> bool,
 ) -> io::Result<()> {
     check_cancelled(cancelled)?;
     let metadata = fs::symlink_metadata(src)?;
     if metadata.file_type().is_symlink() {
         copy_symlink(src, dst)?;
-        if let Err(error) = on_file(src) {
+        if let Err(error) = on_step(Step::File(src)) {
             let _ = remove_entry(dst);
             return Err(error);
         }
@@ -356,7 +364,7 @@ fn copy_new(
                 copy_new(
                     &item.path(),
                     &dst.join(item.file_name()),
-                    on_file,
+                    on_step,
                     cancelled,
                 )?;
             }
@@ -367,8 +375,8 @@ fn copy_new(
         }
         result
     } else if metadata.is_file() {
-        copy_file_new(src, dst)?;
-        if let Err(error) = on_file(src) {
+        copy_file_new(src, dst, on_step)?;
+        if let Err(error) = on_step(Step::File(src)) {
             let _ = fs::remove_file(dst);
             return Err(error);
         }
@@ -381,20 +389,44 @@ fn copy_new(
     }
 }
 
-fn copy_file_new(src: &Path, dst: &Path) -> io::Result<()> {
-    let mut input = fs::File::open(src)?;
+/// Bytes copied between progress reports and cancellation checks. Each chunk
+/// goes through `io::copy` on a `Take<&File>`, which keeps std's kernel
+/// `copy_file_range` fast path on Linux (a plain buffered loop would not).
+const CHUNK: u64 = 8 * 1024 * 1024;
+
+fn copy_file_new(
+    src: &Path,
+    dst: &Path,
+    on_step: &mut dyn FnMut(Step) -> io::Result<()>,
+) -> io::Result<()> {
+    let input = fs::File::open(src)?;
     let mut output = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(dst)?;
-    let result = io::copy(&mut input, &mut output)
-        .and_then(|_| output.flush())
+    let result = copy_chunks(&input, &mut output, on_step)
+        .and_then(|()| output.flush())
         .and_then(|_| fs::set_permissions(dst, input.metadata()?.permissions()));
     if result.is_err() {
         drop(output);
         let _ = fs::remove_file(dst);
     }
     result
+}
+
+fn copy_chunks(
+    input: &fs::File,
+    output: &mut fs::File,
+    on_step: &mut dyn FnMut(Step) -> io::Result<()>,
+) -> io::Result<()> {
+    use std::io::Read;
+    loop {
+        let n = io::copy(&mut input.take(CHUNK), output)?;
+        if n == 0 {
+            return Ok(());
+        }
+        on_step(Step::Bytes(n))?;
+    }
 }
 
 #[cfg(unix)]
@@ -413,13 +445,13 @@ fn copy_symlink(_src: &Path, _dst: &Path) -> io::Result<()> {
 fn move_new(
     src: &Path,
     dst: &Path,
-    on_file: &mut dyn FnMut(&Path) -> io::Result<()>,
+    on_step: &mut dyn FnMut(Step) -> io::Result<()>,
     cancelled: &dyn Fn() -> bool,
 ) -> io::Result<()> {
     match rename_no_replace(src, dst) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {
-            copy_new(src, dst, on_file, cancelled)?;
+            copy_new(src, dst, on_step, cancelled)?;
             remove_entry(src)
         }
         Err(e) => Err(e),
@@ -467,13 +499,13 @@ fn replace(
     kind: TransferKind,
     src: &Path,
     dst: &Path,
-    on_file: &mut dyn FnMut(&Path) -> io::Result<()>,
+    on_step: &mut dyn FnMut(Step) -> io::Result<()>,
     cancelled: &dyn Fn() -> bool,
 ) -> io::Result<TransferReport> {
     check_cancelled(cancelled)?;
     if kind == TransferKind::Copy {
         let staged = temporary_sibling(dst, "new")?;
-        if let Err(error) = copy_new(src, &staged, on_file, cancelled) {
+        if let Err(error) = copy_new(src, &staged, on_step, cancelled) {
             let _ = remove_entry(&staged);
             return Err(error);
         }
@@ -484,7 +516,7 @@ fn replace(
     } else {
         let backup = temporary_sibling(dst, "old")?;
         rename_no_replace(dst, &backup)?;
-        match move_new(src, dst, on_file, cancelled) {
+        match move_new(src, dst, on_step, cancelled) {
             Ok(()) => remove_entry(&backup)?,
             Err(error) => {
                 let _ = remove_entry(dst);
@@ -831,8 +863,10 @@ mod tests {
                 TransferKind::Copy,
                 &dir.path().join("tree"),
                 &dir.path().join("tree-copy"),
-                &mut |_| {
-                    files.set(files.get() + 1);
+                &mut |step| {
+                    if let Step::File(_) = step {
+                        files.set(files.get() + 1);
+                    }
                     Ok(())
                 },
                 &|| files.get() == 1,

@@ -4,12 +4,12 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
 
 use crate::archive;
 use crate::fs_ops;
-use crate::transfer::{Conflict, Decision, TransferKind, TransferReport, TransferSession};
+use crate::transfer::{Conflict, Decision, Step, TransferKind, TransferReport, TransferSession};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobKind {
@@ -51,11 +51,17 @@ impl JobKind {
     }
 }
 
+/// Extra weight of each file in [`Progress::fraction`], in bytes.
+const FILE_WEIGHT: u64 = 4096;
+
 /// Shared between the worker and the UI.
 pub struct Progress {
     /// Units of work: files for copy/move, items for trash/delete.
     pub total: AtomicUsize,
     pub done: AtomicUsize,
+    /// Bytes to copy and already copied (copy/move only; 0 otherwise).
+    pub total_bytes: AtomicU64,
+    pub done_bytes: AtomicU64,
     pub cancel: AtomicBool,
     /// What is being processed now.
     pub current: Mutex<String>,
@@ -81,6 +87,8 @@ impl Default for Progress {
         Self {
             total: AtomicUsize::new(0),
             done: AtomicUsize::new(0),
+            total_bytes: AtomicU64::new(0),
+            done_bytes: AtomicU64::new(0),
             cancel: AtomicBool::new(false),
             current: Mutex::new(String::new()),
             conflict: Mutex::new(ConflictState::default()),
@@ -90,12 +98,38 @@ impl Default for Progress {
 }
 
 impl Progress {
+    /// Completed share of the work, 0 to 1. Every file counts as
+    /// [`FILE_WEIGHT`] bytes on top of its size, so runs of empty or tiny
+    /// files still move the bar; without byte totals it is the file ratio.
     pub fn fraction(&self) -> f32 {
-        let total = self.total.load(Ordering::Relaxed);
-        if total == 0 {
+        let weight = |files: usize, bytes: u64| bytes as f64 + files as f64 * FILE_WEIGHT as f64;
+        let total = weight(
+            self.total.load(Ordering::Relaxed),
+            self.total_bytes.load(Ordering::Relaxed),
+        );
+        if total == 0. {
             return 0.;
         }
-        (self.done.load(Ordering::Relaxed) as f32 / total as f32).min(1.)
+        let done = weight(
+            self.done.load(Ordering::Relaxed),
+            self.done_bytes.load(Ordering::Relaxed),
+        );
+        ((done / total) as f32).min(1.)
+    }
+
+    /// Handles a [`Step`] reported by a transfer; fails with `Interrupted`
+    /// once the job is cancelled, which makes the transfer clean up.
+    pub fn on_step(&self, step: Step) -> io::Result<()> {
+        match step {
+            Step::Bytes(n) => {
+                self.done_bytes.fetch_add(n, Ordering::Relaxed);
+                if self.cancelled() {
+                    return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
+                }
+                Ok(())
+            }
+            Step::File(path) => self.step(path),
+        }
     }
 
     pub fn cancelled(&self) -> bool {
@@ -219,14 +253,20 @@ pub struct Outcome {
     pub skipped: usize,
 }
 
-/// Files (and symlinks) below `path`, counting `path` itself if a file.
-pub fn count_files(path: &Path) -> usize {
+/// Files (and symlinks) below `path`, counting `path` itself if a file, and
+/// the bytes of the regular files among them.
+pub fn count_entries(path: &Path) -> (usize, u64) {
     match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.is_dir() => std::fs::read_dir(path)
-            .map(|items| items.flatten().map(|i| count_files(&i.path())).sum())
-            .unwrap_or(0),
-        Ok(_) => 1,
-        Err(_) => 0,
+            .map(|items| {
+                items
+                    .flatten()
+                    .map(|i| count_entries(&i.path()))
+                    .fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+            })
+            .unwrap_or((0, 0)),
+        Ok(meta) => (1, if meta.is_file() { meta.len() } else { 0 }),
+        Err(_) => (0, 0),
     }
 }
 
@@ -256,18 +296,23 @@ pub fn run_with_resolver(
     progress: &Progress,
     resolve: &mut dyn FnMut(&Conflict) -> io::Result<Decision>,
 ) -> Outcome {
-    let counts: Vec<usize> = match kind {
-        JobKind::Copy | JobKind::Move => sources.iter().map(|s| count_files(s)).collect(),
-        JobKind::Trash | JobKind::Delete => vec![1; sources.len()],
+    let counts: Vec<(usize, u64)> = match kind {
+        JobKind::Copy | JobKind::Move => sources.iter().map(|s| count_entries(s)).collect(),
+        JobKind::Trash | JobKind::Delete => vec![(1, 0); sources.len()],
         JobKind::Extract | JobKind::Upload | JobKind::Download | JobKind::Remove => {
             unreachable!("this kind does not run through run_with_resolver")
         }
     };
-    progress.total.store(counts.iter().sum(), Ordering::Relaxed);
+    progress
+        .total
+        .store(counts.iter().map(|c| c.0).sum(), Ordering::Relaxed);
+    progress
+        .total_bytes
+        .store(counts.iter().map(|c| c.1).sum(), Ordering::Relaxed);
 
     let mut outcome = Outcome::default();
     let mut session = TransferSession::default();
-    for (src, count) in sources.iter().zip(counts) {
+    for (src, (count, bytes)) in sources.iter().zip(counts) {
         if progress.cancelled() {
             outcome.cancelled = true;
             break;
@@ -275,6 +320,7 @@ pub fn run_with_resolver(
         let name = src.file_name().map(|n| n.to_string_lossy().into_owned());
         let name = name.unwrap_or_else(|| src.display().to_string());
         let before = progress.done.load(Ordering::Relaxed);
+        let before_bytes = progress.done_bytes.load(Ordering::Relaxed);
         let result = match kind {
             JobKind::Extract | JobKind::Upload | JobKind::Download | JobKind::Remove => {
                 unreachable!("this kind does not run through run_with_resolver")
@@ -287,7 +333,7 @@ pub fn run_with_resolver(
                     continue;
                 };
                 let target = dest.unwrap_or(Path::new(".")).join(file_name);
-                let mut on_file = |p: &Path| progress.step(p);
+                let mut on_step = |step: Step| progress.on_step(step);
                 let transfer_kind = if kind == JobKind::Copy {
                     TransferKind::Copy
                 } else {
@@ -297,13 +343,16 @@ pub fn run_with_resolver(
                     transfer_kind,
                     src,
                     &target,
-                    &mut on_file,
+                    &mut on_step,
                     &|| progress.cancelled(),
                     resolve,
                 );
                 // A plain rename moves everything at once.
                 if result.is_ok() {
                     progress.done.store(before + count, Ordering::Relaxed);
+                    progress
+                        .done_bytes
+                        .store(before_bytes + bytes, Ordering::Relaxed);
                 }
                 result.map_err(|e| e.to_string())
             }
@@ -689,5 +738,88 @@ mod tests {
         assert_eq!(entry(&some, "x/deep/f").as_deref(), Some("docs/x/deep/f"));
         assert_eq!(entry(&some, "top.txt").as_deref(), Some("top.txt"));
         assert_eq!(entry(&some, "nope"), None);
+    }
+
+    #[test]
+    fn byte_progress_covers_a_file_larger_than_one_chunk() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let size = 8 * 1024 * 1024 + 1;
+        fs::write(root.join("big.bin"), vec![7u8; size]).unwrap();
+        fs::create_dir(root.join("dest")).unwrap();
+        let progress = Progress::default();
+        let outcome = run(
+            JobKind::Copy,
+            &[root.join("big.bin")],
+            Some(&root.join("dest")),
+            &progress,
+        );
+        assert_eq!(outcome.done, 1);
+        assert_eq!(progress.total_bytes.load(Ordering::Relaxed), size as u64);
+        assert_eq!(progress.done_bytes.load(Ordering::Relaxed), size as u64);
+        assert_eq!(progress.fraction(), 1.);
+        assert_eq!(
+            fs::metadata(root.join("dest/big.bin")).unwrap().len(),
+            size as u64
+        );
+
+        let mut steps = Vec::new();
+        let mut on_step = |step: Step| {
+            if let Step::Bytes(n) = step {
+                steps.push(n);
+            }
+            Ok(())
+        };
+        TransferSession::default()
+            .transfer(
+                TransferKind::Copy,
+                &root.join("big.bin"),
+                &root.join("second.bin"),
+                &mut on_step,
+                &|| false,
+                &mut |_| Err(io::Error::other("no conflicts expected")),
+            )
+            .unwrap();
+        assert!(steps.len() >= 2);
+        assert_eq!(steps.iter().sum::<u64>(), size as u64);
+    }
+
+    #[test]
+    fn cancelling_during_bytes_removes_the_partial_copy() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::write(root.join("big.bin"), vec![1u8; 8 * 1024 * 1024 + 1]).unwrap();
+        let progress = Progress::default();
+        let error = TransferSession::default()
+            .transfer(
+                TransferKind::Copy,
+                &root.join("big.bin"),
+                &root.join("copy.bin"),
+                &mut |step| {
+                    let result = progress.on_step(step);
+                    progress.cancel();
+                    result
+                },
+                &|| false,
+                &mut |_| Err(io::Error::other("no conflicts expected")),
+            )
+            .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+        assert!(!root.join("copy.bin").exists());
+    }
+
+    #[test]
+    fn fraction_weights_files_and_falls_back_to_counts() {
+        let progress = Progress::default();
+        assert_eq!(progress.fraction(), 0.);
+        progress.total.store(2, Ordering::Relaxed);
+        progress.done.store(1, Ordering::Relaxed);
+        assert_eq!(progress.fraction(), 0.5);
+        progress.total_bytes.store(4096 * 6, Ordering::Relaxed);
+        progress.done_bytes.store(4096 * 2, Ordering::Relaxed);
+        // Weighted in units of 4096: done 1 + 2 = 3, total 2 + 6 = 8.
+        assert_eq!(progress.fraction(), 3. / 8.);
+        progress.done_bytes.store(u64::MAX / 2, Ordering::Relaxed);
+        assert_eq!(progress.fraction(), 1.);
     }
 }
