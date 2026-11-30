@@ -49,7 +49,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.janpipek.fy
 %changelog
 * Mon Nov 30 2026 Jan Pipek <janpipek@users.noreply.github.com> - 0.1.3-1
 - Show byte-level progress for copy and move
-- Scroll PDF previews continuously with zoom
+- Scroll PDF previews continuously with zoom and a draggable scrollbar
 - Zoom and pan image and SVG previews
 - Add image tool to set the desktop wallpaper
 - Add Deselect by Pattern on the - key
