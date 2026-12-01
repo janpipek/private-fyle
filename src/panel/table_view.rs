@@ -97,31 +97,44 @@ impl TableDelegate for FileTable {
         _: &mut Context<TableState<Self>>,
     ) -> Stateful<Div> {
         let focus = self.focus.clone();
-        div().id("header").relative().pr_6().child(deferred(
-            div()
-                .absolute()
-                .right_0()
-                .top_0()
-                .h_full()
-                .w_6()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                    Button::new("edit-columns")
-                        .icon(IconName::Plus)
-                        .ghost()
-                        .compact()
-                        .small()
-                        .tooltip("Edit columns…")
-                        .on_click(move |_, window, cx| {
-                            if let Some(focus) = &focus {
-                                focus.focus(window, cx);
-                            }
-                            window.dispatch_action(Box::new(crate::commander::SelectColumns), cx);
-                        }),
-                ),
-        ))
+        let context_row = self.context_row.clone();
+        // The whole header row, not only column cells, opts out of the
+        // folder menu the panel targets on any right-press.
+        div()
+            .id("header")
+            .relative()
+            .pr_6()
+            .capture_any_mouse_down(move |event, _, _| {
+                if event.button == MouseButton::Right {
+                    context_row.take();
+                }
+            })
+            .child(deferred(
+                div()
+                    .absolute()
+                    .right_0()
+                    .top_0()
+                    .h_full()
+                    .w_6()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        Button::new("edit-columns")
+                            .icon(IconName::Plus)
+                            .ghost()
+                            .compact()
+                            .small()
+                            .tooltip("Edit columns…")
+                            .on_click(move |_, window, cx| {
+                                if let Some(focus) = &focus {
+                                    focus.focus(window, cx);
+                                }
+                                window
+                                    .dispatch_action(Box::new(crate::commander::SelectColumns), cx);
+                            }),
+                    ),
+            ))
     }
 
     fn render_th(

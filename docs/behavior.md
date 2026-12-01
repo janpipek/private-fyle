@@ -21,7 +21,7 @@ without a standard URL. Clicking a marked
 entry keeps the marked group; clicking another entry clears the marks and
 targets that entry. Right-click empty space in a panel (list or icon view) for
 a folder menu: Paste, New File, New Folder, Selection and View submenus, Refresh,
-Copy Location and Open Terminal. It leaves marks and the cursor untouched.
+Copy Panel Location and Terminal Here. It leaves marks and the cursor untouched.
 Right-clicking a column header still shows only the header menu.
 Escape closes the menu and returns focus to that panel.
 Keyboard shortcuts are available in the menus, F1 help and the Ctrl-P command
