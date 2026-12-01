@@ -19,7 +19,11 @@ Copy Full Path copies a local absolute path or a standard URL for supported
 configured remotes. It is unavailable for archive members and providers
 without a standard URL. Clicking a marked
 entry keeps the marked group; clicking another entry clears the marks and
-targets that entry. Escape closes the menu and returns focus to that panel.
+targets that entry. Right-click empty space in a panel (list or icon view) for
+a folder menu: Paste, New File, New Folder, Selection and View submenus, Refresh,
+Copy Location and Open Terminal. It leaves marks and the cursor untouched.
+Right-clicking a column header still shows only the header menu.
+Escape closes the menu and returns focus to that panel.
 Keyboard shortcuts are available in the menus, F1 help and the Ctrl-P command
 palette. The bottom area shows status messages and running jobs.
 

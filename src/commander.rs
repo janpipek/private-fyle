@@ -42,6 +42,7 @@ use gpui_kit::*;
 use self::appearance::set_font_size;
 use self::jobs::RunningJob;
 use self::tools::load_tools;
+use crate::context_menu::Target;
 use crate::editor_view::EditorPane;
 use crate::grid::ViewMode;
 use crate::inspector_view::{InspectorEvent, InspectorPane};
@@ -475,7 +476,7 @@ impl Commander {
             let focus = view.read(cx).focus_handle(cx);
             view.update(cx, |view, cx| {
                 view.set_context_menu(
-                    move |menu, window, popup_cx| {
+                    move |target, menu, window, popup_cx| {
                         let Some(commander_entity) = commander.upgrade() else {
                             return menu;
                         };
@@ -487,7 +488,12 @@ impl Commander {
                                 this.open_with_menu_data(popup_cx),
                             )
                         };
+                        let items = match target {
+                            Target::Entry(_) => crate::menus::context_menu(),
+                            Target::Folder => crate::menus::folder_menu(),
+                        };
                         Commander::file_context_menu(
+                            items,
                             menu.action_context(focus.clone()),
                             window,
                             popup_cx,

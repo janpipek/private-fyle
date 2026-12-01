@@ -655,6 +655,48 @@ pub fn context_menu() -> Vec<Item> {
     ]
 }
 
+/// Folder-level actions for a right-click on empty panel space.
+pub fn folder_menu() -> Vec<Item> {
+    use Cmd::*;
+    use Item::{Cmd as Command, Separator};
+    vec![
+        Command(PasteFiles),
+        Separator,
+        Command(NewFile),
+        Command(MakeDir),
+        Separator,
+        Item::Submenu(
+            "Selection",
+            &[
+                SelectAll,
+                InvertSelection,
+                SelectPattern,
+                DeselectPattern,
+                ClearSelection,
+                Unmark,
+                Filter,
+            ],
+        ),
+        Item::Submenu(
+            "View",
+            &[
+                ListView,
+                IconView,
+                ToggleHidden,
+                SortByName,
+                SortByExt,
+                SortBySize,
+                SortByModified,
+                SortDescending,
+            ],
+        ),
+        Separator,
+        Command(Refresh),
+        Command(CopyLocation),
+        Command(OpenTerminal),
+    ]
+}
+
 /// The menu bar: menu names and their items.
 pub fn menu_bar() -> Vec<(&'static str, Vec<Item>)> {
     use Cmd::*;
@@ -884,7 +926,10 @@ mod tests {
 
     #[test]
     fn menus_have_no_stray_separators() {
-        for (name, items) in menu_bar().into_iter().chain([("Context", context_menu())]) {
+        for (name, items) in menu_bar()
+            .into_iter()
+            .chain([("Context", context_menu()), ("Folder", folder_menu())])
+        {
             assert!(!items.is_empty(), "{name}");
             assert_ne!(items.first(), Some(&Item::Separator), "{name}");
             assert_ne!(items.last(), Some(&Item::Separator), "{name}");
@@ -894,6 +939,47 @@ mod tests {
                     .any(|w| w == [Item::Separator, Item::Separator]),
                 "{name}"
             );
+        }
+    }
+
+    #[test]
+    fn folder_menu_has_only_folder_commands() {
+        use Cmd::*;
+        let mut seen = std::collections::HashSet::new();
+        for item in folder_menu() {
+            let commands = match item {
+                Item::Cmd(cmd) => vec![cmd],
+                Item::Submenu(_, commands) => commands.to_vec(),
+                Item::OpenWith => vec![OpenWith],
+                Item::Separator => Vec::new(),
+            };
+            for cmd in commands {
+                assert!(Cmd::ALL.contains(&cmd), "{cmd:?}");
+                assert!(seen.insert(cmd), "duplicate {cmd:?}");
+                assert!(
+                    ![
+                        Open,
+                        OpenWith,
+                        EditFile,
+                        ShowProperties,
+                        Rename,
+                        Copy,
+                        Move,
+                        Delete,
+                        DeletePermanently,
+                        CutFiles,
+                        YankFiles,
+                        CopyName,
+                        CopyFullPath,
+                        ToggleMark,
+                        ExtractArchive,
+                        CalculateSizes,
+                        ToolsMenu
+                    ]
+                    .contains(&cmd),
+                    "{cmd:?}"
+                );
+            }
         }
     }
 

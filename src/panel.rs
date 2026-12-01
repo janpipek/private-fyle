@@ -15,7 +15,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::columns::{Catalog, ColumnId};
-use crate::context_menu::ContextMenuBuilder;
+use crate::context_menu::{ContextMenuBuilder, Target};
 use crate::data_providers::git;
 use crate::grid::ViewMode;
 use crate::icon_view::{GridEvent, IconGrid};
@@ -366,7 +366,7 @@ impl FolderView {
 
     pub fn set_context_menu(
         &self,
-        builder: impl Fn(PopupMenu, &mut Window, &mut App) -> PopupMenu + 'static,
+        builder: impl Fn(Target, PopupMenu, &mut Window, &mut App) -> PopupMenu + 'static,
         cx: &mut Context<Self>,
     ) {
         let focus = self.focus_handle(cx);
@@ -682,17 +682,34 @@ impl Render for FolderView {
             .gap_1()
             .child(header)
             .children(filter_summary)
-            .child(
-                div().flex_1().min_h_0().child(ControlWheelCapture::new(
-                    div().size_full().child(match self.mode {
-                        ViewMode::List => DataTable::new(&self.table)
-                            .with_size(theme.font_size * 1.85)
-                            .into_any_element(),
-                        ViewMode::Icons => self.grid.clone().into_any_element(),
-                    }),
-                    cx.entity().downgrade(),
-                )),
-            )
+            .child(div().flex_1().min_h_0().child(ControlWheelCapture::new(
+                div().size_full().child(match self.mode {
+                    ViewMode::List => {
+                        let target = self.table.read(cx).delegate().context_target();
+                        let table = self.table.downgrade();
+                        let focus = self.table.focus_handle(cx);
+                        // Any right-press first targets the folder; rows and
+                        // headers (inner capture) override it. The fake row
+                        // makes the table's own menu ask the delegate even
+                        // when no row was hit.
+                        div()
+                            .size_full()
+                            .capture_any_mouse_down(move |event, window, cx| {
+                                if event.button == MouseButton::Right {
+                                    target.set(Some(Target::Folder));
+                                    focus.focus(window, cx);
+                                    let _ = table.update(cx, |table, cx| {
+                                        table.set_right_clicked_row(Some(usize::MAX), cx)
+                                    });
+                                }
+                            })
+                            .child(DataTable::new(&self.table).with_size(theme.font_size * 1.85))
+                            .into_any_element()
+                    }
+                    ViewMode::Icons => self.grid.clone().into_any_element(),
+                }),
+                cx.entity().downgrade(),
+            )))
             .when_some(self.filter_input.clone(), |d, input| {
                 d.child(
                     h_flex()

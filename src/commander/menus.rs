@@ -193,6 +193,7 @@ impl Commander {
     }
 
     pub fn file_context_menu(
+        items: Vec<menus::Item>,
         mut menu: PopupMenu,
         window: &mut Window,
         cx: &mut App,
@@ -200,7 +201,7 @@ impl Commander {
         open_with: Option<(std::path::PathBuf, Vec<crate::apps::Choice>)>,
         commander: WeakEntity<Self>,
     ) -> PopupMenu {
-        for item in menus::context_menu() {
+        for item in items {
             menu = match item {
                 menus::Item::Cmd(Cmd::ToolsMenu) => {
                     let submenu = PopupMenu::build(window, cx, |submenu, _, _| {

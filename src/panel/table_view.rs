@@ -15,7 +15,7 @@ use gpui_kit::*;
 
 use crate::columns::catalog::Availability;
 use crate::columns::{Catalog, ColumnId, ColumnKind};
-use crate::context_menu::{self, ContextMenuBuilder};
+use crate::context_menu::{self, ContextMenuBuilder, Target};
 use crate::entry::Sort;
 use crate::git_status;
 use crate::glyphs::glyph;
@@ -33,7 +33,7 @@ pub struct FileTable {
     git: Option<Arc<git_status::Snapshot>>,
     context_menu: Option<ContextMenuBuilder>,
     focus: Option<FocusHandle>,
-    context_row: Rc<Cell<Option<usize>>>,
+    context_row: Rc<Cell<Option<Target>>>,
     drop_row: Rc<Cell<Option<usize>>>,
     panel_index: usize,
 }
@@ -75,6 +75,12 @@ impl FileTable {
     /// Installs the Git status computed by the panel's background worker.
     pub fn set_git_snapshot(&mut self, snapshot: Option<Arc<git_status::Snapshot>>) {
         self.git = snapshot;
+    }
+
+    /// The pending right-click target, set by capture handlers (the panel
+    /// sets `Folder` for any right-click; rows and headers override it).
+    pub fn context_target(&self) -> Rc<Cell<Option<Target>>> {
+        self.context_row.clone()
     }
 
     /// Shares the panel's command builder and focus for row context menus.
@@ -269,7 +275,7 @@ impl TableDelegate for FileTable {
                 // on dismissal, including when the other panel was active.
                 row.capture_any_mouse_down(move |event, window, cx| {
                     if event.button == MouseButton::Right {
-                        context_row.set(Some(row_ix));
+                        context_row.set(Some(Target::Entry(row_ix)));
                         focus.focus(window, cx);
                     } else if event.button == MouseButton::Left {
                         let mode = match (event.modifiers.control, event.modifiers.shift) {
@@ -294,14 +300,17 @@ impl TableDelegate for FileTable {
         window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> PopupMenu {
-        // The table retains its last right-clicked row even on a header or
-        // blank-space click. Only build actions for a fresh row mouse press.
-        if self.context_row.take() != Some(row_ix) {
-            return menu;
-        }
-        context_menu::file_menu(
+        // The table retains its last right-clicked row, and the panel fakes one
+        // for blank space. Only build for a fresh press: a row hit must match
+        // `row_ix`; blank space is `Folder`; headers leave no target.
+        let target = match self.context_row.take() {
+            Some(Target::Entry(row)) if row == row_ix => Target::Entry(row),
+            Some(Target::Folder) => Target::Folder,
+            _ => return menu,
+        };
+        context_menu::menu_for(
             &self.folder,
-            row_ix,
+            target,
             self.context_menu.as_ref(),
             menu,
             window,

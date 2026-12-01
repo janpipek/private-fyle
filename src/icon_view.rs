@@ -18,7 +18,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, Size, h_flex, v_
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::context_menu::{self, ContextMenuBuilder};
+use crate::context_menu::{self, ContextMenuBuilder, Target};
 use crate::fs_ops;
 use crate::glyphs::glyph;
 use crate::grid::{self, GAP, Layout, Move, PADDING};
@@ -85,6 +85,8 @@ pub struct IconGrid {
     /// wheel is not undone by the next repaint.
     scrolled_to: Option<(usize, usize, u64, usize)>,
     context_menu: Option<ContextMenuBuilder>,
+    /// Pending right-click target: the root sets `Folder`, a cell overrides it.
+    context_target: Rc<Cell<Option<Target>>>,
     /// Decoded thumbnails and what is being loaded; None without a cache dir.
     thumbs: Queue<Arc<RenderImage>>,
     thumb_root: Option<PathBuf>,
@@ -132,6 +134,7 @@ impl IconGrid {
             drop_row,
             scrolled_to: None,
             context_menu: None,
+            context_target: Rc::new(Cell::new(None)),
             thumbs: Queue::new(THUMB_CAPACITY, THUMB_JOBS),
             thumb_root: thumbnails::default_root(),
             scale: 1.,
@@ -442,7 +445,7 @@ impl IconGrid {
         );
         let marked_border = theme.danger;
         let (focus, folder_entity) = (self.focus.clone(), self.folder.clone());
-        let builder = self.context_menu.clone();
+        let context_target = self.context_target.clone();
         let drop_row = self.drop_row.clone();
         let drag = folder.drag_snapshot(ix).map(|snapshot| PanelDrag {
             folder: folder_entity.clone(),
@@ -517,6 +520,7 @@ impl IconGrid {
             // Focus before the menu captures where to return on dismissal.
             .capture_any_mouse_down(move |event, window, cx| {
                 if event.button == MouseButton::Right {
+                    context_target.set(Some(Target::Entry(ix)));
                     focus.focus(window, cx);
                 }
             })
@@ -534,9 +538,6 @@ impl IconGrid {
                     .text_ellipsis()
                     .child(name),
             )
-            .context_menu(move |menu, window, cx| {
-                context_menu::file_menu(&folder_entity, ix, builder.as_ref(), menu, window, cx)
-            })
             .into_any_element()
     }
 
@@ -585,8 +586,21 @@ impl Render for IconGrid {
                 .scroll_to_item(layout.row_of(cursor), ScrollStrategy::Nearest);
         }
         let (area, view) = (self.area.clone(), cx.weak_entity());
+        let (builder, folder_entity) = (self.context_menu.clone(), self.folder.clone());
+        let (root_target, menu_target, root_focus) = (
+            self.context_target.clone(),
+            self.context_target.clone(),
+            self.focus.clone(),
+        );
         v_flex()
             .id("icon-grid")
+            // Focus before the menu captures where to return on dismissal.
+            .capture_any_mouse_down(move |event, window, cx| {
+                if event.button == MouseButton::Right {
+                    root_target.set(Some(Target::Folder));
+                    root_focus.focus(window, cx);
+                }
+            })
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .size_full()
@@ -639,6 +653,17 @@ impl Render for IconGrid {
                         ),
                 ),
             )
+            .context_menu(move |menu, window, cx| match menu_target.take() {
+                Some(target) => context_menu::menu_for(
+                    &folder_entity,
+                    target,
+                    builder.as_ref(),
+                    menu,
+                    window,
+                    cx,
+                ),
+                None => menu,
+            })
     }
 }
 

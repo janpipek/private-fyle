@@ -666,6 +666,8 @@ not to pursue an item.
 - [x] Right-click file actions in either panel, sharing command labels,
       availability and shortcuts with the menu bar; preserve marks when
       clicking a marked entry.
+- [x] Right-click empty panel space (list or icon view) for a folder menu
+      that keeps marks and the cursor; Tools and folder Properties deferred.
 - [x] Columns… dialog: pick columns from a grouped catalog, incl. single EXIF fields.
 - [x] Previews: audio/video details (ffprobe) and a video frame (ffmpeg).
 - [x] Search: the preview scrolls to a content hit's matching line.
