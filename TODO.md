@@ -67,6 +67,13 @@ not to pursue an item.
       sampling, so a sparse sheet declaring a huge range can use a lot of
       memory. XLSX/XLSM/XLSB now stream cells. The 32 MiB file and 256 MiB
       uncompressed caps limit but don't prevent the remaining risk.
+- [ ] Idea: Properties for HDF5 files (`.h5`, `.hdf5`, also NetCDF-4), like
+      Parquet's: format version, a bounded group/dataset tree with dataset
+      shapes, element types, chunking and compression filters, and root
+      attributes. Decide the reader first: the `hdf5` crates bind the C
+      library (a system or static build dependency), while pure-Rust readers
+      are younger and may not cover every layout. Keep reads bounded and
+      cancellable; an F3 dataset sample could follow.
 - [ ] Idea: add a "View as…" dropdown to Preview with alternative formats
       ordered by likelihood of applicability. Retain recognition candidates
       and let the user override the automatically selected viewer. Decide
