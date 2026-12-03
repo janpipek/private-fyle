@@ -83,6 +83,12 @@ pub fn system_places() -> Vec<Place> {
             places.push(Place::new(label, dir));
         }
     }
+    // The freedesktop trash is a plain folder of the trashed files; browsing
+    // it works, restoring needs the `info/` records and is not offered here.
+    #[cfg(target_os = "linux")]
+    if let Some(data) = dirs::data_dir() {
+        places.push(Place::new("Trash", data.join("Trash/files")));
+    }
     if let Some(config) = dirs::config_dir() {
         for file in [
             config.join("gtk-3.0/bookmarks"),
@@ -108,7 +114,7 @@ pub fn system_places() -> Vec<Place> {
     dedup_existing(places)
 }
 
-/// Drives and mounted volumes, desktop places, remotes, then fyle bookmarks.
+/// Desktop places (Home first), drives and mounted volumes, remotes, then fyle bookmarks.
 /// Discovery reads desktop configuration and mount tables, so callers run it
 /// off the UI thread. `remotes` come from [`Place::remote`] and are listed
 /// as given, without touching the disk.
@@ -204,7 +210,7 @@ pub fn grouped_locations_typed(
         label: "Remotes".into(),
         places: remotes,
     };
-    [drives, places, remotes, bookmarks, frequent]
+    [places, drives, remotes, bookmarks, frequent]
         .into_iter()
         .filter(|group| !group.places.is_empty())
         .collect()

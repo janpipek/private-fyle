@@ -370,8 +370,9 @@ Drag the divider between the panels to resize them; double-click it to
 split evenly again.
 
 Each panel header shows the current location as keyboard-focusable, clickable
-breadcrumbs. The map button opens a menu of drives and mounted volumes,
-desktop places, fyle bookmarks and frequent paths; groups with more than six
+breadcrumbs. The map button opens a menu of desktop places (Home first, then
+user folders, Trash on Linux, GTK/KDE bookmarks), drives and mounted volumes,
+fyle bookmarks and frequent paths; groups with more than six
 entries open as submenus, and "Search Locations…" (Ctrl-G) opens the same
 places as a searchable list. Volumes are limited to the root, `/home`,
 removable media (`/media`, `/run/media`), `/mnt` and network shares, so
