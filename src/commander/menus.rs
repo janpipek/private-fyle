@@ -278,43 +278,56 @@ impl Commander {
             })
             .filter(|(_, rows)| !rows.is_empty())
             .collect();
+        // Flow the groups into balanced columns so that all shortcuts fit on
+        // screen without scrolling.
+        const COLUMNS: usize = 3;
+        let mut columns: Vec<Vec<usize>> = vec![Vec::new(); COLUMNS];
+        let mut heights = [0usize; COLUMNS];
+        for (ix, (_, rows)) in groups.iter().enumerate() {
+            let shortest = (0..COLUMNS).min_by_key(|&c| heights[c]).unwrap_or(0);
+            columns[shortest].push(ix);
+            heights[shortest] += rows.len() + 2;
+        }
         window.open_dialog(cx, move |dialog, _, cx| {
             let theme = cx.theme().clone();
-            let mut table = div().flex().flex_col().gap_3();
-            for (name, rows) in &groups {
-                let mut group = div().flex().flex_col().child(
-                    div()
-                        .pb_1()
-                        .border_b_1()
-                        .border_color(theme.border)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(*name),
-                );
-                for (ix, (label, keys)) in rows.iter().enumerate() {
-                    group = group.child(
+            let mut table = div().flex().gap_6().items_start();
+            for column in &columns {
+                let mut col = div().flex().flex_col().flex_1().min_w_0().gap_2();
+                for &gx in column {
+                    let (name, rows) = &groups[gx];
+                    let mut group = div().flex().flex_col().text_xs().child(
                         div()
-                            .flex()
-                            .justify_between()
-                            .gap_4()
-                            .px_2()
-                            .py_0p5()
-                            .when(ix % 2 == 1, |row| row.bg(theme.muted))
-                            .child(label.to_string())
-                            .child(
-                                div()
-                                    .font_family("monospace")
-                                    .text_xs()
-                                    .text_color(theme.muted_foreground)
-                                    .child(keys.clone()),
-                            ),
+                            .pb_0p5()
+                            .border_b_1()
+                            .border_color(theme.border)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(*name),
                     );
+                    for (ix, (label, keys)) in rows.iter().enumerate() {
+                        group = group.child(
+                            div()
+                                .flex()
+                                .justify_between()
+                                .gap_3()
+                                .px_1()
+                                .when(ix % 2 == 1, |row| row.bg(theme.muted))
+                                .child(label.to_string())
+                                .child(
+                                    div()
+                                        .font_family("monospace")
+                                        .text_color(theme.muted_foreground)
+                                        .child(keys.clone()),
+                                ),
+                        );
+                    }
+                    col = col.child(group);
                 }
-                table = table.child(group);
+                table = table.child(col);
             }
-            dialog.title("Keyboard Shortcuts").w(px(560.)).child(
+            dialog.title("Keyboard Shortcuts").w(px(1100.)).child(
                 div()
                     .id("shortcuts-table")
-                    .h(px(440.))
+                    .max_h(px(620.))
                     .overflow_y_scroll()
                     .child(table),
             )
