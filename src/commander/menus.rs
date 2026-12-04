@@ -4,7 +4,8 @@ use std::rc::Rc;
 
 use gpui_kit::component::list::{List, ListState};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-use gpui_kit::component::{IndexPath, WindowExt as _};
+use gpui_kit::component::{ActiveTheme as _, IndexPath, WindowExt as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::Commander;
@@ -18,6 +19,24 @@ use crate::menus::{self, Cmd};
 use crate::palette::{Command, Palette};
 use crate::palette_view::PaletteDelegate;
 use crate::remote::jobs::{Side, plan_transfer};
+
+/// Display text of the keys bound to `action` (alternatives joined by ", "),
+/// without repeats: one binding is registered once per key context.
+fn binding_keys(window: &Window, action: &dyn Action, focus: &FocusHandle) -> String {
+    let mut keys: Vec<String> = Vec::new();
+    for binding in window.bindings_for_action_in(action, focus) {
+        let text = binding
+            .keystrokes()
+            .iter()
+            .map(|k| k.to_string())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !keys.contains(&text) {
+            keys.push(text);
+        }
+    }
+    keys.join(", ")
+}
 
 pub fn command_item(cmd: Cmd, state: &menus::State) -> PopupMenuItem {
     let unavailable = cmd.unavailable(state);
@@ -242,9 +261,64 @@ impl Commander {
         menu
     }
 
-    /// F1: every command with its keys (the palette, as help).
+    /// F1: a table of the keyboard shortcuts, grouped by menu.
     pub fn help(&mut self, _: &Help, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_palette("Help: commands and keys", window, cx);
+        let panel = self.views[self.active].read(cx).focus_handle(cx);
+        let groups: Vec<(&'static str, Vec<(&'static str, String)>)> = menus::help_groups()
+            .into_iter()
+            .map(|(name, cmds)| {
+                let rows = cmds
+                    .into_iter()
+                    .filter_map(|cmd| {
+                        let keys = binding_keys(window, action_for(cmd).as_ref(), &panel);
+                        (!keys.is_empty()).then(|| (cmd.palette_label(), keys))
+                    })
+                    .collect::<Vec<_>>();
+                (name, rows)
+            })
+            .filter(|(_, rows)| !rows.is_empty())
+            .collect();
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let theme = cx.theme().clone();
+            let mut table = div().flex().flex_col().gap_3();
+            for (name, rows) in &groups {
+                let mut group = div().flex().flex_col().child(
+                    div()
+                        .pb_1()
+                        .border_b_1()
+                        .border_color(theme.border)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(*name),
+                );
+                for (ix, (label, keys)) in rows.iter().enumerate() {
+                    group = group.child(
+                        div()
+                            .flex()
+                            .justify_between()
+                            .gap_4()
+                            .px_2()
+                            .py_0p5()
+                            .when(ix % 2 == 1, |row| row.bg(theme.muted))
+                            .child(label.to_string())
+                            .child(
+                                div()
+                                    .font_family("monospace")
+                                    .text_xs()
+                                    .text_color(theme.muted_foreground)
+                                    .child(keys.clone()),
+                            ),
+                    );
+                }
+                table = table.child(group);
+            }
+            dialog.title("Keyboard Shortcuts").w(px(560.)).child(
+                div()
+                    .id("shortcuts-table")
+                    .h(px(440.))
+                    .overflow_y_scroll()
+                    .child(table),
+            )
+        });
     }
 
     /// Ctrl-P: a filterable list of all commands with their keys.
@@ -268,19 +342,7 @@ impl Commander {
         let commands = Self::palette_commands()
             .into_iter()
             .map(|(label, action)| {
-                let keys = window
-                    .bindings_for_action_in(action.as_ref(), &panel)
-                    .iter()
-                    .map(|binding| {
-                        binding
-                            .keystrokes()
-                            .iter()
-                            .map(|k| k.to_string())
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let keys = binding_keys(window, action.as_ref(), &panel);
                 Command {
                     label: label.to_string(),
                     keys,

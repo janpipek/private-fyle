@@ -739,7 +739,7 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<Item>)> {
                     ToggleBookmark,
                     ManageRemotes,
                 ],
-                &[OpenTerminal],
+                &[CommandPalette, OpenTerminal],
             ]),
         ),
         (
@@ -748,18 +748,48 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<Item>)> {
         ),
         (
             "Help",
-            items(&[
-                &[Help, EditShortcuts, CommandPalette],
-                &[OpenConfig],
-                &[About],
-            ]),
+            items(&[&[Help, EditShortcuts], &[OpenConfig], &[About]]),
         ),
     ]
+}
+
+/// Commands grouped by menu for the shortcuts help, each command once;
+/// commands that are in no menu come last under "Other".
+pub fn help_groups() -> Vec<(&'static str, Vec<Cmd>)> {
+    let mut seen = Vec::new();
+    let mut groups = Vec::new();
+    for (name, items) in menu_bar() {
+        let mut cmds = Vec::new();
+        for item in items {
+            if let Item::Cmd(cmd) = item
+                && !seen.contains(&cmd)
+            {
+                seen.push(cmd);
+                cmds.push(cmd);
+            }
+        }
+        groups.push((name, cmds));
+    }
+    let rest: Vec<Cmd> = Cmd::ALL
+        .iter()
+        .copied()
+        .filter(|cmd| !seen.contains(cmd))
+        .collect();
+    groups.push(("Other", rest));
+    groups
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn help_groups_list_every_command_once() {
+        let listed: Vec<Cmd> = help_groups().into_iter().flat_map(|(_, c)| c).collect();
+        for cmd in Cmd::ALL {
+            assert_eq!(listed.iter().filter(|c| **c == cmd).count(), 1, "{cmd:?}");
+        }
+    }
 
     #[test]
     fn removal_requires_a_header_and_keeps_name_mandatory() {
