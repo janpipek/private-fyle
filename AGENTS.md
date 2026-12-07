@@ -134,7 +134,7 @@ import -window root shot.png
 - `Cargo.lock` pins `cc` to 1.2.67 for tree-sitter-sequel. Don't
   `cargo update` blindly.
 - `[profile.dev.package."*"] debug = false` keeps `target/` near 3 GB
-  (it reached 29 GB without it); the sandbox's `target/container` takes
+  (it reached 29 GB without it); the sandbox's `target-container` takes
   about as much again. Run `cargo clean` if the disk fills.
 - PDF and media previews need poppler and ffmpeg at runtime; without them
   only parsing is testable.

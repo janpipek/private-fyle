@@ -39,7 +39,7 @@ RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile mini
         --default-toolchain "$RUST_TOOLCHAIN" --component rustfmt,clippy \
     && chmod -R a+rwX "$CARGO_HOME"
 
-# Faster builds. The launchers point CARGO_TARGET_DIR at target/container, so
+# Faster builds. The launchers point CARGO_TARGET_DIR at target-container, so
 # these flags never invalidate the host's target/. mold links the binary;
 # sccache caches dependency builds across cargo clean and fresh worktrees in
 # the fyle-sccache volume (it skips incremental crates, i.e. fyle itself).

@@ -176,7 +176,7 @@ def run(
         "-e", "HOME=/home/dev",
         # The container's compiler flags differ from the host's; separate
         # build output keeps either side from rebuilding the other's.
-        "-e", f"CARGO_TARGET_DIR={REPO}/target/container",
+        "-e", f"CARGO_TARGET_DIR={REPO}/target-container",
         # Compiled dependencies, kept across containers (see Containerfile).
         "-v", "fyle-sccache:/home/dev/.cache/sccache",
         # Keep Codex login/config across ephemeral containers and IDE sessions.
