@@ -170,10 +170,15 @@ def run(
         # Access the bind mounts under enforcing SELinux without recursively
         # relabelling host directories.
         "--security-opt", "label=disable",
-        # Identical absolute path lets host and container share target/.
+        # Identical absolute path, as in the IDE dev container.
         "-v", f"{REPO}:{REPO}",
         "-w", str(REPO),
         "-e", "HOME=/home/dev",
+        # The container's compiler flags differ from the host's; separate
+        # build output keeps either side from rebuilding the other's.
+        "-e", f"CARGO_TARGET_DIR={REPO}/target/container",
+        # Compiled dependencies, kept across containers (see Containerfile).
+        "-v", "fyle-sccache:/home/dev/.cache/sccache",
         # Keep Codex login/config across ephemeral containers and IDE sessions.
         "-v", "fyle-codex:/home/dev/.codex",
         # Same for Pi (~/.pi/agent holds its auth and settings).

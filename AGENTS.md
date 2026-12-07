@@ -104,7 +104,7 @@ Check UI changes in the running app. Headless works with `xvfb`,
 ```sh
 Xvfb :99 -screen 0 1280x800x24 &
 export DISPLAY=:99
-XDG_CONFIG_HOME=$SCRATCH/cfg XDG_DATA_HOME=$SCRATCH/data ./target/debug/fyle DIR1 DIR2 &
+XDG_CONFIG_HOME=$SCRATCH/cfg XDG_DATA_HOME=$SCRATCH/data ${CARGO_TARGET_DIR:-target}/debug/fyle DIR1 DIR2 &
 W=$(xdotool search --name Fyle | tail -1)
 xdotool key --window $W F3
 import -window root shot.png
@@ -134,6 +134,7 @@ import -window root shot.png
 - `Cargo.lock` pins `cc` to 1.2.67 for tree-sitter-sequel. Don't
   `cargo update` blindly.
 - `[profile.dev.package."*"] debug = false` keeps `target/` near 3 GB
-  (it reached 29 GB without it). Run `cargo clean` if the disk fills.
+  (it reached 29 GB without it); the sandbox's `target/container` takes
+  about as much again. Run `cargo clean` if the disk fills.
 - PDF and media previews need poppler and ffmpeg at runtime; without them
   only parsing is testable.

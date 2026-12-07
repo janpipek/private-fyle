@@ -12,15 +12,17 @@
     "context": "."
   },
 
-  // Mount the repo at the SAME absolute path it has on the host, so cargo's
-  // target/ (which records absolute paths) is shared with the host.
+  // Mount the repo at the SAME absolute path it has on the host, as the CLI
+  // launcher does. Builds go to target/container (see containerEnv).
   "workspaceMount": "source=${localWorkspaceFolder},target=${localWorkspaceFolder},type=bind",
   "workspaceFolder": "${localWorkspaceFolder}",
 
   // Share Codex and Pi login/config with the CLI launcher, including after rebuilds.
   "mounts": [
     "source=fyle-codex,target=/home/dev/.codex,type=volume",
-    "source=fyle-pi,target=/home/dev/.pi,type=volume"
+    "source=fyle-pi,target=/home/dev/.pi,type=volume",
+    // Compiled dependencies, kept across rebuilds (see Containerfile).
+    "source=fyle-sccache,target=/home/dev/.cache/sccache,type=volume"
   ],
 
   // keep-id: run as the host UID so files stay host-owned and editable.
@@ -29,6 +31,9 @@
   "runArgs": ["--userns=keep-id", "--security-opt=label=disable"],
 
   "containerEnv": {
-    "HOME": "/home/dev"
+    "HOME": "/home/dev",
+    // The container's compiler flags differ from the host's; separate build
+    // output keeps either side from rebuilding the other's.
+    "CARGO_TARGET_DIR": "${localWorkspaceFolder}/target/container"
   }
 }

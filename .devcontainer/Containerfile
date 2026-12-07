@@ -7,7 +7,7 @@ FROM fedora:44
 
 # One layer: the C toolchain and the native libraries gpui links against
 # (xkbcommon, fontconfig/freetype, xcb, wayland), clang for bindgen-based
-# crates, just/uv for the Justfile, node/npm for the agent, fonts so gpui has
+# crates, mold and sccache for faster builds, just/uv for the Justfile, node/npm for the agent, fonts so gpui has
 # something to render, and the Vulkan/Mesa runtime used only with --gui.
 # Codex needs ps (procps-ng) to track its background app-server process.
 # poppler-utils and ffmpeg-free are the optional runtime programs behind the
@@ -22,6 +22,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
         vulkan-loader mesa-vulkan-drivers mesa-dri-drivers \
         xdg-utils xorg-x11-server-Xvfb xdotool ImageMagick \
         poppler-utils ffmpeg-free \
+        mold sccache \
     && dnf clean all
 
 # Rust via rustup, so the toolchain tracks upstream stable like the host's.
@@ -38,6 +39,15 @@ RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile mini
         --default-toolchain "$RUST_TOOLCHAIN" --component rustfmt,clippy \
     && chmod -R a+rwX "$CARGO_HOME"
 
+# Faster builds. The launchers point CARGO_TARGET_DIR at target/container, so
+# these flags never invalidate the host's target/. mold links the binary;
+# sccache caches dependency builds across cargo clean and fresh worktrees in
+# the fyle-sccache volume (it skips incremental crates, i.e. fyle itself).
+ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-fuse-ld=mold" \
+    RUSTC_WRAPPER=sccache \
+    SCCACHE_DIR=/home/dev/.cache/sccache \
+    SCCACHE_CACHE_SIZE=20G
+
 # Coding agents, global so they are on PATH for any runtime user.
 RUN npm install -g @anthropic-ai/claude-code @openai/codex \
     @earendil-works/pi-coding-agent
@@ -49,7 +59,7 @@ RUN git config --system --add safe.directory '*'
 
 # A world-writable HOME that works whatever UID we run as.
 RUN install -d -m 0777 /home/dev /home/dev/.cache /home/dev/.npm /home/dev/.codex \
-    /home/dev/.pi
+    /home/dev/.pi /home/dev/.cache/sccache
 ENV HOME=/home/dev \
     XDG_CACHE_HOME=/home/dev/.cache \
     npm_config_cache=/home/dev/.npm

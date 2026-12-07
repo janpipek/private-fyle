@@ -39,8 +39,11 @@ and uses the current executable icon until an app icon is supplied.
 A Fedora 44 container (rootless Podman, or Docker) with the Rust toolchain,
 the build dependencies, Claude Code and Codex CLI, so an agent can work on the repo
 autonomously with the container as the safety boundary. The repo is
-bind-mounted read-write at its host path (sharing `target/`), and the
-container runs as your UID, so files stay yours.
+bind-mounted read-write at its host path, and the container runs as your UID,
+so files stay yours. Container builds go to `target/container` (binaries in
+`target/container/debug/`), linked with mold and with dependencies cached by
+sccache in the `fyle-sccache` volume; the host's `target/` is left alone.
+Run `sccache --show-stats` in the container to see cache hits.
 
 ```sh
 just sandbox-build              # build the image (also done on first run)
