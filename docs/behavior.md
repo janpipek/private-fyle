@@ -433,7 +433,15 @@ Store apps. macOS associations are not read yet.
 
 All keys are optional; see [`config.example.toml`](../config.example.toml) for
 every key with its default. Errors (including unknown keys) are shown in the
-status line and the defaults are used. Settings are read at startup.
+status line and the defaults are used. Settings are read at startup, and
+again when Help › Configuration's built-in editor saves `config.toml`: the keys
+that changed since they were last read apply immediately (theme, font size,
+hidden files, bookmarks, openers, keymap, editor, terminal, columns, sort,
+tree, panel views, icon size and workspace layout), so unsaved runtime changes
+such as a header-click sort survive unrelated edits. `panels.left`/`right`,
+`window.*` and `extensions.enabled` apply at the next start, which the status
+line says. An invalid file is reported and changes nothing. Edits made with an
+external editor are not picked up until restart.
 Linux reader packages live in the config directory's `extensions/<id>/` folders.
 `[extensions] enabled = []` is the default; adding IDs authorizes automatic
 read-time execution for selected columns, Properties and View. Package and enablement changes need

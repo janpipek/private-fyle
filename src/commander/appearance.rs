@@ -16,11 +16,14 @@ use super::keys::{
     About, ClearColumnFilter, ClearColumnFilters, FilterColumn, OpenConfig, RemoveColumn,
     SelectColumns, SelectTheme, ToggleCustomTitlebar, ZoomIn, ZoomOut, ZoomReset,
 };
+use super::location::ListingCommit;
 use crate::columns::ColumnId;
 use crate::editor::Document;
-use crate::settings::{self};
+use crate::grid::ViewMode;
+use crate::settings::reload::{Change, Reload};
+use crate::settings::{self, Settings};
 use crate::theme_picker::{self, ThemePickerDelegate};
-use crate::themes::ThemePicker;
+use crate::themes::{self, ThemeChoice, ThemePicker};
 use crate::zoom;
 
 /// Zooms the UI by changing the theme's font sizes; returns the new size.
@@ -306,15 +309,133 @@ impl Commander {
             Ok(path) => {
                 self.open_in_editor(path.clone(), Document::open(&path), window, cx);
                 if self.editor_command.is_empty() {
-                    self.status = format!(
-                        "Editing {}; most settings apply after a restart",
-                        path.display()
-                    )
-                    .into();
+                    self.status =
+                        format!("Editing {}; settings apply when saved", path.display()).into();
                 }
             }
             Err(e) => self.status = e.into(),
         }
+        cx.notify();
+    }
+
+    /// Re-reads `config.toml` after the built-in editor saved it and applies
+    /// the keys that changed. An invalid file changes nothing.
+    pub fn reload_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self._settings_reload_task = cx.spawn_in(window, async move |this, cx| {
+            let loaded = cx
+                .background_spawn(async move {
+                    let path = settings::persistence::path()?;
+                    Some(settings::persistence::load_from(&path))
+                })
+                .await;
+            let Some((settings, error)) = loaded else {
+                return;
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                match error {
+                    Some(error) => this.status = format!("Settings not applied: {error}").into(),
+                    None => this.apply_settings(settings, window, cx),
+                }
+                cx.notify();
+            });
+        });
+    }
+
+    fn apply_settings(&mut self, new: Settings, window: &mut Window, cx: &mut Context<Self>) {
+        let reload = Reload::between(&self.applied_settings, &new);
+        let mut errors = Vec::new();
+        let mut relist = false;
+        for change in &reload.changes {
+            match change {
+                Change::Theme => {
+                    // Applying a theme config may reset the zoomed font size.
+                    let size = f32::from(cx.theme().font_size);
+                    match themes::apply(&ThemeChoice::parse(&new.theme), window, cx) {
+                        Ok(()) => self.theme = new.theme.clone(),
+                        Err(error) => errors.push(error),
+                    }
+                    set_font_size(cx, |_| size);
+                }
+                Change::FontSize => {
+                    set_font_size(cx, |_| zoom::clamp(new.font_size));
+                }
+                Change::ShowHidden => {
+                    self.show_hidden = new.show_hidden;
+                    for folder in &self.folders {
+                        folder.update(cx, |folder, _| folder.set_show_hidden(new.show_hidden));
+                    }
+                    relist = true;
+                }
+                Change::Bookmarks => self.bookmarks = new.bookmarks.clone(),
+                Change::Openers => self.openers = new.openers.clone(),
+                Change::Keymap => {
+                    errors.extend(super::keys::replace_user_keys(&new.keymap, cx));
+                    self.shortcut_entries = new.keymap.clone();
+                }
+                Change::Editor => self.editor_command = new.editor.command.clone(),
+                Change::Terminal => self.terminal_command = new.terminal.command.clone(),
+                Change::Columns => {
+                    let columns = crate::columns::normalize(&new.panels.columns);
+                    for view in &self.views {
+                        view.update(cx, |view, cx| view.set_columns(columns.clone(), cx));
+                    }
+                }
+                Change::Sort => {
+                    for folder in &self.folders {
+                        folder.update(cx, |folder, cx| {
+                            folder.set_sort(new.panels.sort());
+                            cx.notify();
+                        });
+                    }
+                }
+                Change::Tree => {
+                    for ix in 0..2 {
+                        // Tree mode belongs to local folders in the list.
+                        let list = self.views[ix].read(cx).view_mode() == ViewMode::List;
+                        self.folders[ix].update(cx, |folder, _| {
+                            if list && !folder.is_remote() {
+                                folder.set_tree(new.panels.tree);
+                            }
+                        });
+                    }
+                    relist = true;
+                }
+                Change::View(ix) => {
+                    let mode = new.panels.view(*ix);
+                    if mode == ViewMode::Icons {
+                        self.folders[*ix].update(cx, |folder, _| folder.set_tree(false));
+                        relist = true;
+                    }
+                    self.views[*ix].update(cx, |view, cx| view.set_view_mode(mode, cx));
+                }
+                Change::IconSize => {
+                    for view in &self.views {
+                        view.update(cx, |view, cx| view.set_icon_size(new.panels.icon_size, cx));
+                    }
+                }
+                Change::Layout => {
+                    self.workspace.set_mode(new.workspace.layout);
+                    let perspective = self.workspace.perspective();
+                    self.inspector.update(cx, |inspector, cx| {
+                        inspector.set_perspective(perspective, cx)
+                    });
+                    self.inspector_target_dirty = true;
+                }
+            }
+        }
+        if relist {
+            for ix in 0..2 {
+                let target = self.folders[ix].read(cx).target();
+                self.load_panel_listing(ix, target, ListingCommit::Options, false, window, cx);
+            }
+        }
+        self.status = if errors.is_empty() {
+            reload.summary().into()
+        } else {
+            format!("{}; {}", reload.summary(), errors.join("; ")).into()
+        };
+        self.applied_settings = new;
+        self.menu_state = None;
         cx.notify();
     }
 

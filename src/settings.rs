@@ -5,6 +5,8 @@
 
 /// Config file loading, creation and comment-preserving saves.
 pub mod persistence;
+/// Which keys a newly saved settings file changes.
+pub mod reload;
 
 use std::path::PathBuf;
 

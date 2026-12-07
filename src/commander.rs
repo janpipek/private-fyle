@@ -183,6 +183,8 @@ pub struct Commander {
     /// Config write for the custom title bar preference.
     _custom_titlebar_save_task: Task<()>,
     _columns_save_task: Task<()>,
+    /// Reading `config.toml` after the built-in editor saved it.
+    _settings_reload_task: Task<()>,
     /// Whether custom title bars are requested at the next application start.
     custom_titlebar: bool,
     custom_titlebar_saving: bool,
@@ -190,6 +192,8 @@ pub struct Commander {
     editor_windows: Vec<EditorWindow>,
     /// The `theme` setting currently in effect.
     theme: String,
+    /// The settings last read from the file; a save applies the keys that differ.
+    applied_settings: Settings,
     active: usize,
     show_hidden: bool,
     panel_split: f32,
@@ -445,9 +449,11 @@ impl Commander {
             _keymap_save_task: Task::ready(()),
             _custom_titlebar_save_task: Task::ready(()),
             _columns_save_task: Task::ready(()),
+            _settings_reload_task: Task::ready(()),
             custom_titlebar: settings.window.custom_titlebar,
             custom_titlebar_saving: false,
             theme: settings.theme.clone(),
+            applied_settings: settings.clone(),
             active: 0,
             show_hidden: settings.show_hidden,
             panel_split: 0.5,
