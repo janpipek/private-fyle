@@ -90,12 +90,12 @@ impl Reload {
         match (self.changes.is_empty(), self.next_start.is_empty()) {
             (true, true) => "Settings saved; nothing changed".into(),
             (false, true) => "Settings applied".into(),
-            (applied, false) => format!(
+            (nothing_applied, false) => format!(
                 "{}; {} {} at the next start",
-                if applied {
-                    "Settings applied"
-                } else {
+                if nothing_applied {
                     "Settings saved"
+                } else {
+                    "Settings applied"
                 },
                 self.next_start.join(", "),
                 if self.next_start.len() == 1 {
