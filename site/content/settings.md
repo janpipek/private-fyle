@@ -340,7 +340,10 @@ The target path is appended to the command array unless `{path}` occurs in an
 argument, in which case each occurrence is substituted. The executable and
 arguments are launched directly; they are not interpreted by a shell. A
 command with no executable cannot be launched. Open With also includes the
-system's registered applications where available.
+system's registered applications where available. The preview header has an
+"Open in ..." button that runs the first choice (a matching opener, else the
+system default); its arrow opens the same list. It appears for local files and
+folders only.
 
 ## Keyboard shortcuts
 

@@ -16,6 +16,11 @@ use gpui_kit::component::{Selectable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+/// Draw order of dropdowns, the value gpui-component gives its own popups
+/// (not re-exported by gpui-kit), so they cover deferred overlays such as the
+/// table's "+" button.
+pub const POPUP_PRIORITY: usize = 100;
+
 const CONTEXT: &str = "FyleMenuBar";
 
 pub type MenuBuilder = Rc<dyn Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu>;
@@ -281,18 +286,21 @@ impl Render for TopMenu {
             )
             .on_hover(cx.listener(Self::hover))
             .when(open, |this| {
-                this.child(deferred(
-                    anchored()
-                        .anchor(Anchor::TopLeft)
-                        .snap_to_window_with_margin(px(8.))
-                        .child(
-                            div()
-                                .size_full()
-                                .occlude()
-                                .top_1()
-                                .child(self.popup(window, cx)),
-                        ),
-                ))
+                this.child(
+                    deferred(
+                        anchored()
+                            .anchor(Anchor::TopLeft)
+                            .snap_to_window_with_margin(px(8.))
+                            .child(
+                                div()
+                                    .size_full()
+                                    .occlude()
+                                    .top_1()
+                                    .child(self.popup(window, cx)),
+                            ),
+                    )
+                    .with_priority(POPUP_PRIORITY),
+                )
             })
     }
 }

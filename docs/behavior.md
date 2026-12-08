@@ -374,8 +374,9 @@ Drag the divider between the panels to resize them; double-click it to
 split evenly again.
 
 Each panel header shows the current location as keyboard-focusable, clickable
-breadcrumbs. The map button opens a menu of drives and mounted volumes,
-desktop places, fyle bookmarks and frequent paths; groups with more than six
+breadcrumbs. The map button opens a menu of desktop places (Home first, then
+user folders, Trash on Linux, GTK/KDE bookmarks), drives and mounted volumes,
+fyle bookmarks and frequent paths; groups with more than six
 entries open as submenus, and "Search Locations…" (Ctrl-G) opens the same
 places as a searchable list. Volumes are limited to the root, `/home`,
 removable media (`/media`, `/run/media`), `/mnt` and network shares, so
@@ -409,6 +410,19 @@ are greyed out with the reason. On Linux, desktop entries obey `OnlyShowIn`
 and `NotShowIn` for the current desktop. Enter is unchanged: it runs the first
 matching opener, or `xdg-open` (through the `open` crate).
 
+The Preview header ends with an Open With split button (mouse only, no key).
+Its main part reads `Open in <app>` and runs the first Shift-Enter choice: the
+first matching `[[opener]]`, else the system default application (or the
+system opener when none is known); the tooltip gives the full name. With no
+launchable default it is disabled with the tooltip "No default application".
+The chevron opens the same grouped list as Shift-Enter. It shows for local
+files and folders in every preview state except empty (loading, failed,
+unsupported formats too), and never for archive entries or remote locations
+(including a downloaded copy of a remote file). It acts on the file the Preview
+shows, which can differ from the panel cursor while loading or for search hits.
+Until the application list and the file head are read in the background, the
+main part is disabled.
+
 On Linux the types and applications come from the desktop's files, read
 directly (no `xdg-mime` or `gio`): the type from shared-mime-info's
 `globs2` by file name (weight, then longest glob), refined by shared bounded
@@ -436,7 +450,15 @@ Store apps. macOS associations are not read yet.
 
 All keys are optional; see [`config.example.toml`](../config.example.toml) for
 every key with its default. Errors (including unknown keys) are shown in the
-status line and the defaults are used. Settings are read at startup.
+status line and the defaults are used. Settings are read at startup, and
+again when Help › Configuration's built-in editor saves `config.toml`: the keys
+that changed since they were last read apply immediately (theme, font size,
+hidden files, bookmarks, openers, keymap, editor, terminal, columns, sort,
+tree, panel views, icon size and workspace layout), so unsaved runtime changes
+such as a header-click sort survive unrelated edits. `panels.left`/`right`,
+`window.*` and `extensions.enabled` apply at the next start, which the status
+line says. An invalid file is reported and changes nothing. Edits made with an
+external editor are not picked up until restart.
 Linux reader packages live in the config directory's `extensions/<id>/` folders.
 `[extensions] enabled = []` is the default; adding IDs authorizes automatic
 read-time execution for selected columns, Properties and View. Package and enablement changes need

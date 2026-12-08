@@ -12,8 +12,9 @@ pub mod keys;
 mod location;
 mod menus;
 mod navigation;
-mod open_with;
+pub mod open_with;
 mod panel_view;
+mod preview_open;
 mod remotes;
 mod remotes_view;
 mod search;
@@ -112,6 +113,9 @@ pub struct Commander {
     editor_check: Option<open_with::EditorCheck>,
     _editor_check_task: Task<()>,
     open_with_menu: Option<Entity<PopupMenu>>,
+    /// Facts for the Preview header's Open With button.
+    preview_open: Option<preview_open::PreviewOpen>,
+    _preview_open_task: Task<()>,
     _open_with_dismiss: Option<Subscription>,
     /// Entries waiting to be pasted.
     yank: Option<Yank>,
@@ -184,6 +188,8 @@ pub struct Commander {
     /// Config write for the custom title bar preference.
     _custom_titlebar_save_task: Task<()>,
     _columns_save_task: Task<()>,
+    /// Reading `config.toml` after the built-in editor saved it.
+    _settings_reload_task: Task<()>,
     /// Whether custom title bars are requested at the next application start.
     custom_titlebar: bool,
     custom_titlebar_saving: bool,
@@ -191,6 +197,8 @@ pub struct Commander {
     editor_windows: Vec<EditorWindow>,
     /// The `theme` setting currently in effect.
     theme: String,
+    /// The settings last read from the file; a save applies the keys that differ.
+    applied_settings: Settings,
     active: usize,
     show_hidden: bool,
     panel_split: f32,
@@ -391,6 +399,8 @@ impl Commander {
             editor_check: None,
             _editor_check_task: Task::ready(()),
             open_with_menu: None,
+            preview_open: None,
+            _preview_open_task: Task::ready(()),
             _open_with_dismiss: None,
             _tool_task: Task::ready(()),
             _zoom_save: Task::ready(()),
@@ -446,9 +456,11 @@ impl Commander {
             _keymap_save_task: Task::ready(()),
             _custom_titlebar_save_task: Task::ready(()),
             _columns_save_task: Task::ready(()),
+            _settings_reload_task: Task::ready(()),
             custom_titlebar: settings.window.custom_titlebar,
             custom_titlebar_saving: false,
             theme: settings.theme.clone(),
+            applied_settings: settings.clone(),
             active: 0,
             show_hidden: settings.show_hidden,
             panel_split: 0.5,
@@ -594,6 +606,7 @@ impl Render for Commander {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.warm_open_with_catalog(window, cx);
         self.warm_editor_check(window, cx);
+        self.warm_preview_open(window, cx);
         self.update_menu_bar(cx);
         self.sync_bookmark_stars(cx);
         let theme = cx.theme();

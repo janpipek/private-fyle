@@ -4,7 +4,8 @@ use std::rc::Rc;
 
 use gpui_kit::component::list::{List, ListState};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-use gpui_kit::component::{IndexPath, WindowExt as _};
+use gpui_kit::component::{ActiveTheme as _, IndexPath, WindowExt as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::Commander;
@@ -18,6 +19,24 @@ use crate::menus::{self, Cmd};
 use crate::palette::{Command, Palette};
 use crate::palette_view::PaletteDelegate;
 use crate::remote::jobs::{Side, plan_transfer};
+
+/// Display text of the keys bound to `action` (alternatives joined by ", "),
+/// without repeats: one binding is registered once per key context.
+fn binding_keys(window: &Window, action: &dyn Action, focus: &FocusHandle) -> String {
+    let mut keys: Vec<String> = Vec::new();
+    for binding in window.bindings_for_action_in(action, focus) {
+        let text = binding
+            .keystrokes()
+            .iter()
+            .map(|k| k.to_string())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !keys.contains(&text) {
+            keys.push(text);
+        }
+    }
+    keys.join(", ")
+}
 
 pub fn command_item(cmd: Cmd, state: &menus::State) -> PopupMenuItem {
     let unavailable = cmd.unavailable(state);
@@ -243,9 +262,77 @@ impl Commander {
         menu
     }
 
-    /// F1: every command with its keys (the palette, as help).
+    /// F1: a table of the keyboard shortcuts, grouped by menu.
     pub fn help(&mut self, _: &Help, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_palette("Help: commands and keys", window, cx);
+        let panel = self.views[self.active].read(cx).focus_handle(cx);
+        let groups: Vec<(&'static str, Vec<(&'static str, String)>)> = menus::help_groups()
+            .into_iter()
+            .map(|(name, cmds)| {
+                let rows = cmds
+                    .into_iter()
+                    .filter_map(|cmd| {
+                        let keys = binding_keys(window, action_for(cmd).as_ref(), &panel);
+                        (!keys.is_empty()).then(|| (cmd.palette_label(), keys))
+                    })
+                    .collect::<Vec<_>>();
+                (name, rows)
+            })
+            .filter(|(_, rows)| !rows.is_empty())
+            .collect();
+        // Flow the groups into balanced columns so that all shortcuts fit on
+        // screen without scrolling.
+        const COLUMNS: usize = 3;
+        let mut columns: Vec<Vec<usize>> = vec![Vec::new(); COLUMNS];
+        let mut heights = [0usize; COLUMNS];
+        for (ix, (_, rows)) in groups.iter().enumerate() {
+            let shortest = (0..COLUMNS).min_by_key(|&c| heights[c]).unwrap_or(0);
+            columns[shortest].push(ix);
+            heights[shortest] += rows.len() + 2;
+        }
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let theme = cx.theme().clone();
+            let mut table = div().flex().gap_6().items_start();
+            for column in &columns {
+                let mut col = div().flex().flex_col().flex_1().min_w_0().gap_2();
+                for &gx in column {
+                    let (name, rows) = &groups[gx];
+                    let mut group = div().flex().flex_col().text_xs().child(
+                        div()
+                            .pb_0p5()
+                            .border_b_1()
+                            .border_color(theme.border)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(*name),
+                    );
+                    for (ix, (label, keys)) in rows.iter().enumerate() {
+                        group = group.child(
+                            div()
+                                .flex()
+                                .justify_between()
+                                .gap_3()
+                                .px_1()
+                                .when(ix % 2 == 1, |row| row.bg(theme.muted))
+                                .child(label.to_string())
+                                .child(
+                                    div()
+                                        .font_family("monospace")
+                                        .text_color(theme.muted_foreground)
+                                        .child(keys.clone()),
+                                ),
+                        );
+                    }
+                    col = col.child(group);
+                }
+                table = table.child(col);
+            }
+            dialog.title("Keyboard Shortcuts").w(px(1100.)).child(
+                div()
+                    .id("shortcuts-table")
+                    .max_h(px(620.))
+                    .overflow_y_scroll()
+                    .child(table),
+            )
+        });
     }
 
     /// Ctrl-P: a filterable list of all commands with their keys.
@@ -269,19 +356,7 @@ impl Commander {
         let commands = Self::palette_commands()
             .into_iter()
             .map(|(label, action)| {
-                let keys = window
-                    .bindings_for_action_in(action.as_ref(), &panel)
-                    .iter()
-                    .map(|binding| {
-                        binding
-                            .keystrokes()
-                            .iter()
-                            .map(|k| k.to_string())
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let keys = binding_keys(window, action.as_ref(), &panel);
                 Command {
                     label: label.to_string(),
                     keys,

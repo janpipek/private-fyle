@@ -95,6 +95,12 @@ impl PreviewSession {
             .and_then(|target| target.identity.as_ref())
     }
 
+    /// Counter that changes whenever the target is read again (new target,
+    /// reload or suspend), so caches derived from the file can tell it moved on.
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
     /// Search-hit line to reveal without changing the target.
     pub fn line(&self) -> Option<u64> {
         self.line
@@ -363,6 +369,17 @@ mod tests {
         ));
         assert_eq!(session.line(), None);
         assert!(matches!(session.state(), State::Ready(_)));
+    }
+
+    #[test]
+    fn generation_changes_on_reload_but_not_on_line_reveal() {
+        let mut session = PreviewSession::default();
+        select(&mut session, "text");
+        let first = session.generation();
+        session.set_target(Some("text".into()), None, Some(40));
+        assert_eq!(session.generation(), first);
+        session.reload();
+        assert_ne!(session.generation(), first);
     }
 
     fn select_change(session: &mut PreviewSession) -> TargetChange {

@@ -355,7 +355,7 @@ impl Commander {
                     .child(
                         div().h(px(420.)).child(
                             List::new(&dialog_list)
-                                .search_placeholder("drives, places, bookmarks, frequent"),
+                                .search_placeholder("places, drives, bookmarks, frequent"),
                         ),
                     )
                     .child(

@@ -363,14 +363,20 @@ impl Commander {
                 return;
             }
         };
+        let saved_path = path.clone();
+        let config_path = crate::settings::persistence::path();
         let subscription = cx.subscribe(&editor, move |this, _, event: &EditorEvent, cx| {
             match event {
                 EditorEvent::Saved(message) => {
                     this.status = message.clone().into();
                     let commander = cx.entity().downgrade();
+                    let is_config = Some(&saved_path) == config_path.as_ref();
                     cx.defer(move |cx| {
                         let _ = main_window.update(cx, |_, window, cx| {
                             let _ = commander.update(cx, |this, cx| {
+                                if is_config {
+                                    this.reload_settings(window, cx);
+                                }
                                 this.reload_all(window, cx);
                                 if this.workspace.perspective()
                                     == crate::workspace::Perspective::Preview

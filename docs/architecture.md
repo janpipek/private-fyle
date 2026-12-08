@@ -176,6 +176,7 @@ Where things live (`src/`):
 | `settings/persistence.rs` | Config-path discovery, loading with defaults and path-qualified errors, example-file creation and comment-preserving setting saves |
 | `recognition.rs`, `recognition/` | Shared bounded filename/content recognition, ranked MIME candidates and native detector; caller-owned reads and freshness |
 | `apps.rs`, `windows_apps.rs`, `mime.rs`, `desktop.rs`, `mimeapps.rs`, `xdg.rs`, `ini.rs` | Open With model: `apps::Catalog` (Linux and Windows discovery) and `merge` with the openers; Windows registry associations; MIME type from shared-mime-info `globs2`/`subclasses`/`aliases`; `.desktop` parsing and `Exec` expansion; `mimeapps.list`; XDG directories |
+| `preview_open.rs`, `commander/preview_open.rs`, `preview_view/open_with.rs` | Preview header Open With split button: `preview_open` decides visibility and the main choice (UI-independent, tested); the commander reads the shown file's facts in the background and pushes finished choices into the pane; the view only renders and forwards clicks to `run_open_with_choice` |
 | `*_view.rs`, `menu_bar.rs`, `link_badge.rs`, `theme_picker.rs` | Thin views |
 | `commander/remotes_view.rs`, `commander/remotes_view/` | Remote management controller, separate form rendering and dialog setup, background connection testing and saved-password status |
 

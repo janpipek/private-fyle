@@ -135,12 +135,15 @@ impl FolderView {
                             }),
                     )
                     .when_some(self.locations_menu.clone(), |d, menu| {
-                        d.child(deferred(
-                            anchored()
-                                .anchor(Anchor::TopLeft)
-                                .snap_to_window_with_margin(px(8.))
-                                .child(div().occlude().top_1().child(menu)),
-                        ))
+                        d.child(
+                            deferred(
+                                anchored()
+                                    .anchor(Anchor::TopLeft)
+                                    .snap_to_window_with_margin(px(8.))
+                                    .child(div().occlude().top_1().child(menu)),
+                            )
+                            .with_priority(crate::menu_bar::POPUP_PRIORITY),
+                        )
                     }),
             )
             .child(

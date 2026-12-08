@@ -22,8 +22,10 @@ use crate::preview::{Content, Preview, PreviewStyle, Registry};
 use crate::view_zoom::Vec2;
 
 mod media;
+mod open_with;
 mod pdf;
 pub use media::ImageZoomCommand;
+pub use open_with::OpenWithButton;
 
 /// A Ctrl-wheel gesture over preview content, forwarded to the window zoom.
 pub struct PreviewZoom(pub i32);
@@ -62,6 +64,8 @@ pub struct PreviewPane {
     image: ImageState,
     /// Pages, zoom and scroll of the previewed PDF.
     pdf: pdf::PdfState,
+    /// Open With split button data for the shown local file.
+    open_with: Option<OpenWithButton>,
 }
 
 /// The pointer entered or left the image, which changes the key context.
@@ -93,12 +97,18 @@ impl PreviewPane {
             resume_sheet: false,
             image: ImageState::new(),
             pdf: pdf::PdfState::default(),
+            open_with: None,
         }
     }
 
     /// Returns the original source identity for the retained Preview target.
     pub fn target_identity(&self) -> Option<crate::location::Location> {
         self.session.identity().cloned()
+    }
+
+    /// Load generation of the Preview target; see `PreviewSession::generation`.
+    pub fn target_generation(&self) -> u64 {
+        self.session.generation()
     }
 
     /// Shows local bytes while retaining the typed item they represent.
@@ -768,7 +778,8 @@ impl Render for PreviewPane {
                             .text_xs()
                             .text_color(theme.muted_foreground)
                             .child(detail),
-                    ),
+                    )
+                    .children(self.open_with_button()),
             )
             .child(
                 div()
