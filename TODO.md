@@ -154,6 +154,9 @@ not to pursue an item.
 
 ## Done
 
+- [x] Preview theme edits while typing: the editor text of a theme file is
+      applied ~300 ms after typing stops; closing without saving restores
+      (`themes/preview.rs`, `commander/theme_files.rs`).
 - [x] Edit themes from View › Edit Theme…: copies a bundled or built-in theme
       to the themes folder, opens it in the editor and applies it on save
       (`themes/catalog.rs`, `themes/customize.rs`, `commander/theme_files.rs`).

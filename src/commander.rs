@@ -194,6 +194,12 @@ pub struct Commander {
     _theme_reload_task: Task<()>,
     /// Creating a theme file for Edit Theme.
     _theme_edit_task: Task<()>,
+    /// Debounced parse and preview of a theme file being edited.
+    _theme_preview_task: Task<()>,
+    /// The editor window whose unsaved theme text is previewed.
+    theme_preview: Option<AnyWindowHandle>,
+    /// A theme edit was typed and its debounced preview has not landed yet.
+    theme_preview_pending: bool,
     /// Whether custom title bars are requested at the next application start.
     custom_titlebar: bool,
     custom_titlebar_saving: bool,
@@ -463,6 +469,9 @@ impl Commander {
             _settings_reload_task: Task::ready(()),
             _theme_reload_task: Task::ready(()),
             _theme_edit_task: Task::ready(()),
+            _theme_preview_task: Task::ready(()),
+            theme_preview: None,
+            theme_preview_pending: false,
             custom_titlebar: settings.window.custom_titlebar,
             custom_titlebar_saving: false,
             theme: settings.theme.clone(),

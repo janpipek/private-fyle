@@ -16,6 +16,7 @@ use gpui_kit::*;
 
 pub mod catalog;
 pub mod customize;
+pub mod preview;
 
 use catalog::Catalog;
 

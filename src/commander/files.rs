@@ -364,21 +364,21 @@ impl Commander {
             }
         };
         let saved_path = path.clone();
+        let is_theme_file = crate::themes::is_user_theme_file(&path);
         let config_path = crate::settings::persistence::path();
-        let subscription = cx.subscribe(&editor, move |this, _, event: &EditorEvent, cx| {
+        let subscription = cx.subscribe(&editor, move |this, pane, event: &EditorEvent, cx| {
             match event {
                 EditorEvent::Saved(message) => {
                     this.status = message.clone().into();
                     let commander = cx.entity().downgrade();
                     let is_config = Some(&saved_path) == config_path.as_ref();
-                    let is_theme = crate::themes::is_user_theme_file(&saved_path);
                     cx.defer(move |cx| {
                         let _ = main_window.update(cx, |_, window, cx| {
                             let _ = commander.update(cx, |this, cx| {
                                 if is_config {
                                     this.reload_settings(window, cx);
                                 }
-                                if is_theme {
+                                if is_theme_file {
                                     this.reload_themes(window, cx);
                                 }
                                 this.reload_all(window, cx);
@@ -403,7 +403,15 @@ impl Commander {
                     });
                 }
                 EditorEvent::Failed(error) => this.status = error.clone().into(),
+                EditorEvent::Changed => {
+                    if is_theme_file {
+                        this.theme_text_changed(&pane, saved_path.clone(), editor_window, cx);
+                    }
+                }
                 EditorEvent::Closed => {
+                    if is_theme_file {
+                        this.theme_editor_closed(editor_window, main_window, cx);
+                    }
                     this.editor_windows
                         .retain(|editor| editor.window != editor_window);
                 }

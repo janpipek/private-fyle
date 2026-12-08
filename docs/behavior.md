@@ -510,6 +510,13 @@ reloads the themes and applies the active theme immediately, keeping the zoomed
 font size ("Theme <name> reloaded"). An invalid file is reported in the status
 line and the current theme stays.
 
+While a theme file in the themes folder is being edited, the text previews live
+about 300 ms after typing stops, keeping the zoomed font size. The previewed
+theme is the active one if the file defines it, otherwise the file's first
+theme. A syntax error shows as `<path>: <error>` in the status line and the last
+good preview stays. Saving applies the active theme from the file; closing the
+editor without saving restores the configured theme.
+
 For the classic Midnight Commander colours, copy
 [`examples/themes/midnight-commander.json`](../examples/themes/midnight-commander.json)
 into that user `themes` folder, restart fyle, and select **Midnight Commander**

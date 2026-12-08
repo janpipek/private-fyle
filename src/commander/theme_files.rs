@@ -1,18 +1,24 @@
 //! Editing theme files from the View menu and applying them when saved.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
-use gpui_kit::component::{ActiveTheme as _, ThemeRegistry};
+use gpui_kit::component::{ActiveTheme as _, Theme, ThemeRegistry};
 use gpui_kit::*;
 
 use super::Commander;
 use super::appearance::set_font_size;
 use super::keys::EditTheme;
 use crate::editor::Document;
-use crate::themes::catalog::{Catalog, ReloadEffect};
+use crate::editor_view::EditorPane;
+use crate::themes::catalog::{self, Catalog, ReloadEffect};
 use crate::themes::customize::{self, Plan};
-use crate::themes::{self, ThemeChoice};
+use crate::themes::{self, ThemeChoice, preview};
+
+/// Pause after the last keystroke before a theme edit is previewed.
+const PREVIEW_DELAY: Duration = Duration::from_millis(300);
 
 impl Commander {
     /// Opens the active theme's user file in the built-in editor, copying the
@@ -76,6 +82,12 @@ impl Commander {
         let Some(dir): Option<PathBuf> = themes::user_themes_dir() else {
             return;
         };
+        // A previewed (unsaved) theme is on screen: put the saved state back
+        // even when the active theme's definition did not change.
+        // A save that beats the debounce cancels the pending preview.
+        let force = self.theme_preview.take().is_some() || self.theme_preview_pending;
+        self.theme_preview_pending = false;
+        self._theme_preview_task = Task::ready(());
         self._theme_reload_task = cx.spawn_in(window, async move |this, cx| {
             let new = cx
                 .background_spawn(async move { Catalog::load(Some(&dir)) })
@@ -83,15 +95,17 @@ impl Commander {
             let _ = this.update_in(cx, |this, window, cx| {
                 let mut new = new;
                 let old: Arc<Catalog> = themes::catalog(cx);
+                let effect = old.reload_effect(&mut new, &this.theme);
                 let changed = matches!(ThemeChoice::parse(&this.theme), ThemeChoice::Named(_))
-                    && old.reload_effect(&mut new, &this.theme) == ReloadEffect::Reapply;
+                    && effect == ReloadEffect::Reapply;
                 let errors = new.errors().join("; ");
                 themes::install(new, cx);
                 let mut status = Vec::new();
-                if changed {
+                if changed || force {
                     let name = this.theme.clone();
                     match this.apply_keeping_font_size(&name, window, cx) {
-                        Ok(()) => status.push(format!("Theme {name} reloaded")),
+                        Ok(()) if changed => status.push(format!("Theme {name} reloaded")),
+                        Ok(()) => {}
                         Err(error) => status.push(error),
                     }
                 }
@@ -102,6 +116,75 @@ impl Commander {
                     this.status = status.join("; ").into();
                 }
                 cx.notify();
+            });
+        });
+    }
+
+    /// Previews the theme file being edited: after a pause in typing, parses
+    /// the editor text off the UI thread and applies the theme it defines.
+    /// A syntax error goes to the status line and the last good preview stays.
+    pub fn theme_text_changed(
+        &mut self,
+        pane: &Entity<EditorPane>,
+        path: PathBuf,
+        editor_window: AnyWindowHandle,
+        cx: &mut Context<Self>,
+    ) {
+        let pane = pane.clone();
+        self.theme_preview_pending = true;
+        self._theme_preview_task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(PREVIEW_DELAY).await;
+            let Ok(text) = this.update(cx, |_, cx| pane.read(cx).text(cx)) else {
+                return;
+            };
+            let parsed = cx
+                .background_spawn(async move { catalog::parse(&text) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.theme_preview_pending = false;
+                let error_prefix = format!("{}: ", path.display());
+                match parsed {
+                    Err(error) => this.status = format!("{error_prefix}{error}").into(),
+                    Ok(themes) => {
+                        if this.status.starts_with(&error_prefix) {
+                            this.status = "".into();
+                        }
+                        let (config, _) = &themes[preview::pick(&themes, &this.theme)];
+                        let size = f32::from(cx.theme().font_size);
+                        Theme::update(cx, |theme| theme.apply_config(&Rc::new(config.clone())));
+                        set_font_size(cx, |_| size);
+                        this.theme_preview = Some(editor_window);
+                    }
+                }
+                cx.notify();
+            });
+        });
+    }
+
+    /// Drops the preview when its editor closes (saved or not) and puts the
+    /// configured theme back.
+    pub fn theme_editor_closed(
+        &mut self,
+        editor_window: AnyWindowHandle,
+        main_window: AnyWindowHandle,
+        cx: &mut Context<Self>,
+    ) {
+        self._theme_preview_task = Task::ready(());
+        self.theme_preview_pending = false;
+        if self.theme_preview != Some(editor_window) {
+            return;
+        }
+        self.theme_preview = None;
+        let commander = cx.entity().downgrade();
+        cx.defer(move |cx| {
+            let _ = main_window.update(cx, |_, window, cx| {
+                let _ = commander.update(cx, |this, cx| {
+                    let name = this.theme.clone();
+                    if let Err(error) = this.apply_keeping_font_size(&name, window, cx) {
+                        this.status = error.into();
+                    }
+                    cx.notify();
+                });
             });
         });
     }
