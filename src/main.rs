@@ -60,6 +60,7 @@ mod pdf_layout;
 mod places;
 mod presentation_view;
 mod preview;
+mod preview_open;
 /// Validated static display scenes for extension viewers.
 pub mod preview_scene;
 mod preview_scene_view;

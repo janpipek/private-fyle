@@ -12,8 +12,9 @@ pub mod keys;
 mod location;
 mod menus;
 mod navigation;
-mod open_with;
+pub mod open_with;
 mod panel_view;
+mod preview_open;
 mod remotes;
 mod remotes_view;
 mod search;
@@ -111,6 +112,9 @@ pub struct Commander {
     editor_check: Option<open_with::EditorCheck>,
     _editor_check_task: Task<()>,
     open_with_menu: Option<Entity<PopupMenu>>,
+    /// Facts for the Preview header's Open With button.
+    preview_open: Option<preview_open::PreviewOpen>,
+    _preview_open_task: Task<()>,
     _open_with_dismiss: Option<Subscription>,
     /// Entries waiting to be pasted.
     yank: Option<Yank>,
@@ -394,6 +398,8 @@ impl Commander {
             editor_check: None,
             _editor_check_task: Task::ready(()),
             open_with_menu: None,
+            preview_open: None,
+            _preview_open_task: Task::ready(()),
             _open_with_dismiss: None,
             _tool_task: Task::ready(()),
             _zoom_save: Task::ready(()),
@@ -594,6 +600,7 @@ impl Render for Commander {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.warm_open_with_catalog(window, cx);
         self.warm_editor_check(window, cx);
+        self.warm_preview_open(window, cx);
         self.update_menu_bar(cx);
         self.sync_bookmark_stars(cx);
         let theme = cx.theme();

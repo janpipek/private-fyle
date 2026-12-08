@@ -201,6 +201,7 @@ impl Commander {
         self.preview.update(cx, |preview, cx| {
             preview.set_location_target(target, identity, line, window, cx)
         });
+        self.warm_preview_open(window, cx);
     }
 
     pub fn toggle_tree(&mut self, _: &ToggleTree, window: &mut Window, cx: &mut Context<Self>) {
@@ -448,6 +449,8 @@ impl Commander {
         self.editor_check = None;
         self._editor_check_task = Task::ready(());
         self.warm_open_with_catalog(window, cx);
+        self.reset_preview_open(cx);
+        self.warm_preview_open(window, cx);
         for ix in 0..2 {
             self.stop_size_scan(ix);
         }

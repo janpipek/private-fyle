@@ -154,6 +154,9 @@ not to pursue an item.
 
 ## Done
 
+- [x] Preview header Open With split button: `Open in <app>` runs the first
+      Shift-Enter choice, the chevron opens the same list; local files and
+      folders only, mouse only (`preview_open.rs`).
 - [x] PDF previews scroll continuously through all pages, rendered lazily and
       boundedly, with fit-width default and image-like zoom (`pdf_layout.rs`).
 - [x] Image tool `image.wallpaper` (`tools/wallpaper.rs`): sets one selected local

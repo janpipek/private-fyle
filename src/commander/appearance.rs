@@ -367,7 +367,10 @@ impl Commander {
                     relist = true;
                 }
                 Change::Bookmarks => self.bookmarks = new.bookmarks.clone(),
-                Change::Openers => self.openers = new.openers.clone(),
+                Change::Openers => {
+                    self.openers = new.openers.clone();
+                    self.push_preview_open(cx);
+                }
                 Change::Keymap => {
                     errors.extend(super::keys::replace_user_keys(&new.keymap, cx));
                     self.shortcut_entries = new.keymap.clone();

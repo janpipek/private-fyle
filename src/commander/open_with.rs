@@ -62,7 +62,7 @@ impl CatalogCache {
         }
     }
 
-    fn application_list(
+    pub fn application_list(
         &self,
         file_name: &str,
         is_dir: bool,
@@ -250,6 +250,7 @@ impl Commander {
                 this.catalog_cache = Some(cache);
                 this.open_with_catalog_loading = false;
                 this.menu_state = None;
+                this.push_preview_open(cx);
                 cx.notify();
             });
         });

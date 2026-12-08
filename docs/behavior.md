@@ -406,6 +406,19 @@ are greyed out with the reason. On Linux, desktop entries obey `OnlyShowIn`
 and `NotShowIn` for the current desktop. Enter is unchanged: it runs the first
 matching opener, or `xdg-open` (through the `open` crate).
 
+The Preview header ends with an Open With split button (mouse only, no key).
+Its main part reads `Open in <app>` and runs the first Shift-Enter choice: the
+first matching `[[opener]]`, else the system default application (or the
+system opener when none is known); the tooltip gives the full name. With no
+launchable default it is disabled with the tooltip "No default application".
+The chevron opens the same grouped list as Shift-Enter. It shows for local
+files and folders in every preview state except empty (loading, failed,
+unsupported formats too), and never for archive entries or remote locations
+(including a downloaded copy of a remote file). It acts on the file the Preview
+shows, which can differ from the panel cursor while loading or for search hits.
+Until the application list and the file head are read in the background, the
+main part is disabled.
+
 On Linux the types and applications come from the desktop's files, read
 directly (no `xdg-mime` or `gio`): the type from shared-mime-info's
 `globs2` by file name (weight, then longest glob), refined by shared bounded
