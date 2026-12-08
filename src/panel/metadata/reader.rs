@@ -330,7 +330,7 @@ mod tests {
     }
 
     #[test]
-    fn absent_selinux_value_is_blank_but_missing_file_is_not() {
+    fn selinux_reads_existing_file_but_fails_for_missing_one() {
         let temp = TempDir::new().expect("temporary directory");
         let path = temp.path().join("plain.txt");
         std::fs::write(&path, "text").expect("test file");
@@ -356,8 +356,10 @@ mod tests {
             &cancel,
             &Catalog::with_defaults(),
         );
+        // Hosts without SELinux give no label; SELinux hosts label temp files.
         match result {
             ValueOutcome::Blank | ValueOutcome::Unavailable(_) => {}
+            ValueOutcome::Ready { text, .. } if !text.is_empty() => {}
             other => panic!("unexpected SELinux outcome: {other:?}"),
         }
         let missing = temp.path().join("missing");
