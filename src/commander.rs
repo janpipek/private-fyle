@@ -18,6 +18,7 @@ mod preview_open;
 mod remotes;
 mod remotes_view;
 mod search;
+mod theme_files;
 mod tools;
 mod view;
 mod web;
@@ -189,6 +190,10 @@ pub struct Commander {
     _columns_save_task: Task<()>,
     /// Reading `config.toml` after the built-in editor saved it.
     _settings_reload_task: Task<()>,
+    /// Reloading the theme files after one was saved.
+    _theme_reload_task: Task<()>,
+    /// Creating a theme file for Edit Theme.
+    _theme_edit_task: Task<()>,
     /// Whether custom title bars are requested at the next application start.
     custom_titlebar: bool,
     custom_titlebar_saving: bool,
@@ -456,6 +461,8 @@ impl Commander {
             _custom_titlebar_save_task: Task::ready(()),
             _columns_save_task: Task::ready(()),
             _settings_reload_task: Task::ready(()),
+            _theme_reload_task: Task::ready(()),
+            _theme_edit_task: Task::ready(()),
             custom_titlebar: settings.window.custom_titlebar,
             custom_titlebar_saving: false,
             theme: settings.theme.clone(),
@@ -648,6 +655,7 @@ impl Render for Commander {
             .on_action(cx.listener(Self::edit_file))
             .on_action(cx.listener(Self::new_file))
             .on_action(cx.listener(Self::select_theme))
+            .on_action(cx.listener(Self::edit_theme))
             .on_action(cx.listener(Self::toggle_custom_titlebar))
             .on_action(cx.listener(Self::command_palette))
             .on_action(cx.listener(Self::help))

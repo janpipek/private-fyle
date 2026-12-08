@@ -263,6 +263,7 @@ fn action_id(cmd: Cmd) -> &'static str {
         Cmd::ClearColumnFilter => "ClearColumnFilter",
         Cmd::ClearColumnFilters => "ClearColumnFilters",
         Cmd::SelectTheme => "SelectTheme",
+        Cmd::EditTheme => "EditTheme",
         Cmd::ToggleCustomTitlebar => "ToggleCustomTitlebar",
         Cmd::Refresh => "Refresh",
         Cmd::CalculateSizes => "CalculateSizes",

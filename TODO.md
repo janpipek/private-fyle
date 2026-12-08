@@ -154,6 +154,9 @@ not to pursue an item.
 
 ## Done
 
+- [x] Edit themes from View › Edit Theme…: copies a bundled or built-in theme
+      to the themes folder, opens it in the editor and applies it on save
+      (`themes/catalog.rs`, `themes/customize.rs`, `commander/theme_files.rs`).
 - [x] Preview header Open With split button: `Open in <app>` runs the first
       Shift-Enter choice, the chevron opens the same list; local files and
       folders only, mouse only (`preview_open.rs`).

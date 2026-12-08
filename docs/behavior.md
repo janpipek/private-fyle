@@ -499,7 +499,16 @@ GPUI Kit are bundled (Ayu, Catppuccin, Everforest, Flexoki, Gruvbox, Solarized,
 Tokyo Night, …; full list and attribution in [`themes/README.md`](../themes/README.md)).
 More can be added as gpui-component theme files (`*.json`) in a `themes`
 folder next to `config.toml`; a user theme with the same name as a bundled
-one replaces it.
+one replaces it. The picker lists user themes that were present at start or
+loaded by a later reload (saving a theme file in the built-in editor).
+
+View › Edit Theme… opens the active theme's file in the built-in editor. A
+bundled theme is first copied to the themes folder under the same name, so the
+copy overrides it; System, Light and Dark are copied as "Custom Light" or
+"Custom Dark" (made unique) and selected. Saving a file in the themes folder
+reloads the themes and applies the active theme immediately, keeping the zoomed
+font size ("Theme <name> reloaded"). An invalid file is reported in the status
+line and the current theme stays.
 
 For the classic Midnight Commander colours, copy
 [`examples/themes/midnight-commander.json`](../examples/themes/midnight-commander.json)
