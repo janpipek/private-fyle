@@ -500,7 +500,14 @@ Tokyo Night, …; full list and attribution in [`themes/README.md`](../themes/RE
 More can be added as gpui-component theme files (`*.json`) in a `themes`
 folder next to `config.toml`; a user theme with the same name as a bundled
 one replaces it. The picker lists user themes that were present at start or
-loaded by a later reload (saving a theme file in the built-in editor).
+loaded by a later reload (saving a theme file in the built-in editor, or
+changing a file in the themes folder with any other program).
+
+Theme files edited with an external editor, added or removed apply live: fyle
+watches the themes folder (once it exists) and reloads within about a second,
+re-applying the active theme when its definition changed. While a theme file is
+being previewed from the built-in editor, outside changes update the catalog but
+leave the preview alone.
 
 View › Edit Theme… opens the active theme's file in the built-in editor. A
 bundled theme is first copied to the themes folder under the same name, so the
@@ -519,7 +526,7 @@ editor without saving restores the configured theme.
 
 For the classic Midnight Commander colours, copy
 [`examples/themes/midnight-commander.json`](../examples/themes/midnight-commander.json)
-into that user `themes` folder, restart fyle, and select **Midnight Commander**
+into that user `themes` folder and select **Midnight Commander**
 in the picker (or set `theme = "Midnight Commander"`). On Linux the folder is
 `${XDG_CONFIG_HOME:-~/.config}/fyle/themes`; on Windows it is
 `%APPDATA%\fyle\themes`. This optional user theme uses the classic ANSI palette:

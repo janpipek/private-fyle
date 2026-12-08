@@ -192,6 +192,12 @@ pub struct Commander {
     _settings_reload_task: Task<()>,
     /// Reloading the theme files after one was saved.
     _theme_reload_task: Task<()>,
+    /// A forced reload (preview to undo) is pending; survives task replacement.
+    theme_reload_force: bool,
+    /// Watches the themes folder for changes made outside fyle.
+    theme_watcher: Option<crate::themes::watch::ThemeWatcher>,
+    /// Polls `theme_watcher` and reloads the themes.
+    _theme_watch_task: Task<()>,
     /// Creating a theme file for Edit Theme.
     _theme_edit_task: Task<()>,
     /// Debounced parse and preview of a theme file being edited.
@@ -468,6 +474,9 @@ impl Commander {
             _columns_save_task: Task::ready(()),
             _settings_reload_task: Task::ready(()),
             _theme_reload_task: Task::ready(()),
+            theme_reload_force: false,
+            theme_watcher: None,
+            _theme_watch_task: Task::ready(()),
             _theme_edit_task: Task::ready(()),
             _theme_preview_task: Task::ready(()),
             theme_preview: None,
@@ -498,6 +507,7 @@ impl Commander {
     /// Called once the entity exists (the preview needs `self`'s context).
     pub fn init(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.warm_open_with_catalog(window, cx);
+        self.watch_themes(window, cx);
         for (ix, view) in self.views.iter().enumerate() {
             let commander = cx.weak_entity();
             let focus = view.read(cx).focus_handle(cx);

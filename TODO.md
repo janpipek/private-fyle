@@ -154,6 +154,9 @@ not to pursue an item.
 
 ## Done
 
+- [x] Reload theme files when they change on disk: the themes folder is
+      watched and external edits, additions and removals apply live
+      (`themes/watch.rs`, `commander/theme_files.rs`).
 - [x] Preview theme edits while typing: the editor text of a theme file is
       applied ~300 ms after typing stops; closing without saving restores
       (`themes/preview.rs`, `commander/theme_files.rs`).

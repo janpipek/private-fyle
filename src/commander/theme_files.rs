@@ -15,10 +15,14 @@ use crate::editor::Document;
 use crate::editor_view::EditorPane;
 use crate::themes::catalog::{self, Catalog, ReloadEffect};
 use crate::themes::customize::{self, Plan};
+use crate::themes::watch::ThemeWatcher;
 use crate::themes::{self, ThemeChoice, preview};
 
 /// Pause after the last keystroke before a theme edit is previewed.
 const PREVIEW_DELAY: Duration = Duration::from_millis(300);
+
+/// How often the watcher is polled for changed theme files.
+const WATCH_INTERVAL: Duration = Duration::from_millis(500);
 
 impl Commander {
     /// Opens the active theme's user file in the built-in editor, copying the
@@ -61,6 +65,7 @@ impl Commander {
                         }
                         Ok((path, name, catalog)) => {
                             themes::install(catalog, cx);
+                            this.watch_themes(window, cx);
                             if select {
                                 this.theme_chosen(name.clone(), cx);
                                 if let Err(error) = this.apply_keeping_font_size(&name, window, cx)
@@ -79,13 +84,75 @@ impl Commander {
     /// Re-reads the theme files after one was saved, installs the new catalog
     /// and re-applies the active theme if its definition changed.
     pub fn reload_themes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.reload_theme_files(false, window, cx);
+    }
+
+    /// Starts watching the themes folder for changes made outside fyle, when
+    /// it exists and is not watched yet. Changes are polled every 500 ms.
+    pub fn watch_themes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.theme_watcher.is_some() {
+            return;
+        }
+        let Some(dir) = themes::user_themes_dir().filter(|d| d.is_dir()) else {
+            return;
+        };
+        match ThemeWatcher::new(&dir) {
+            Ok(watcher) => self.theme_watcher = Some(watcher),
+            Err(error) => {
+                self.status = error.into();
+                cx.notify();
+                return;
+            }
+        }
+        self._theme_watch_task = cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(WATCH_INTERVAL).await;
+                let alive = this.update_in(cx, |this, window, cx| {
+                    let changed = this.theme_watcher.as_ref().is_some_and(|w| w.changed());
+                    if changed {
+                        this.reload_theme_files(true, window, cx);
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        });
+    }
+
+    /// Reloads the theme files. A `watched` reload (files changed on disk)
+    /// leaves an active preview alone: it installs the catalog only.
+    fn reload_theme_files(&mut self, watched: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(dir): Option<PathBuf> = themes::user_themes_dir() else {
             return;
         };
+        let previewing = self.theme_preview.is_some() || self.theme_preview_pending;
+        if watched && previewing {
+            self._theme_reload_task = cx.spawn_in(window, async move |this, cx| {
+                let new = cx
+                    .background_spawn(async move { Catalog::load(Some(&dir)) })
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    let mut new = new;
+                    // Carry over the last good entry of a file that broke.
+                    let old: Arc<Catalog> = themes::catalog(cx);
+                    let _ = old.reload_effect(&mut new, &this.theme);
+                    let errors = new.errors().join("; ");
+                    themes::install(new, cx);
+                    if !errors.is_empty() {
+                        this.status = errors.into();
+                    }
+                    cx.notify();
+                });
+            });
+            return;
+        }
         // A previewed (unsaved) theme is on screen: put the saved state back
         // even when the active theme's definition did not change.
         // A save that beats the debounce cancels the pending preview.
-        let force = self.theme_preview.take().is_some() || self.theme_preview_pending;
+        // The flag lives on `self` so a reload that replaces this one keeps it.
+        self.theme_reload_force |=
+            self.theme_preview.take().is_some() || self.theme_preview_pending;
         self.theme_preview_pending = false;
         self._theme_preview_task = Task::ready(());
         self._theme_reload_task = cx.spawn_in(window, async move |this, cx| {
@@ -94,6 +161,7 @@ impl Commander {
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 let mut new = new;
+                let force = std::mem::take(&mut this.theme_reload_force);
                 let old: Arc<Catalog> = themes::catalog(cx);
                 let effect = old.reload_effect(&mut new, &this.theme);
                 let changed = matches!(ThemeChoice::parse(&this.theme), ThemeChoice::Named(_))
