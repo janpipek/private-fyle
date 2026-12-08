@@ -106,6 +106,11 @@ impl PreviewPane {
         self.session.identity().cloned()
     }
 
+    /// Load generation of the Preview target; see `PreviewSession::generation`.
+    pub fn target_generation(&self) -> u64 {
+        self.session.generation()
+    }
+
     /// Shows local bytes while retaining the typed item they represent.
     pub fn set_location_target(
         &mut self,

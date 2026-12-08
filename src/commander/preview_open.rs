@@ -14,6 +14,9 @@ use crate::preview_view::OpenWithButton;
 /// Facts about the previewed local entry, read off the UI thread.
 pub struct PreviewOpen {
     path: PathBuf,
+    /// Preview load generation the facts were requested for: a reload of the
+    /// same file (it changed in place) reads them again.
+    generation: u64,
     info: Option<PreviewInfo>,
 }
 
@@ -25,17 +28,36 @@ struct PreviewInfo {
 
 impl Commander {
     /// Starts reading the previewed local file's facts when the Preview
-    /// target changed; hides the button for archive, remote and no target.
+    /// target changed or was read again; hides the button for archive, remote
+    /// and no target.
     pub fn warm_preview_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let path = {
-            let identity = self.preview.read(cx).target_identity();
-            preview_open::local_target(identity.as_ref()).map(PathBuf::from)
+        let (path, generation) = {
+            let preview = self.preview.read(cx);
+            let identity = preview.target_identity();
+            (
+                preview_open::local_target(identity.as_ref()).map(PathBuf::from),
+                preview.target_generation(),
+            )
         };
-        if path.as_ref() == self.preview_open.as_ref().map(|open| &open.path) {
+        let current = self.preview_open.as_ref();
+        if path.as_ref() == current.map(|open| &open.path)
+            && (path.is_none() || current.map(|open| open.generation) == Some(generation))
+        {
             return;
         }
         self._preview_open_task = Task::ready(());
-        self.preview_open = path.clone().map(|path| PreviewOpen { path, info: None });
+        // The same file read again keeps its old facts until the new ones
+        // arrive, so the button does not flicker back to "Open".
+        let info = self
+            .preview_open
+            .take()
+            .filter(|open| Some(&open.path) == path.as_ref())
+            .and_then(|open| open.info);
+        self.preview_open = path.clone().map(|path| PreviewOpen {
+            path,
+            generation,
+            info,
+        });
         self.push_preview_open(cx);
         let Some(path) = path else {
             return;
@@ -63,6 +85,7 @@ impl Commander {
             let _ = this.update(cx, |this, cx| {
                 if let Some(open) = &mut this.preview_open
                     && open.path == key
+                    && open.generation == generation
                 {
                     open.info = Some(info);
                     this.push_preview_open(cx);
