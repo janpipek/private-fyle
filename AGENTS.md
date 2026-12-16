@@ -31,6 +31,9 @@ GPL-3.0-or-later. Linux first; Windows is paused, macOS comes later.
 - When you finish a TODO item, move it to "Done" in `TODO.md` and update
   the user guide and relevant behavior/architecture reference with the resulting
   user behavior and architecture.
+- When you are asked to plan/implement a feature and the exact UX is not explicitly stated,
+  look how the editors of inspiration (Krusader, Total Commander, mc, even explorer.exe) 
+  solve the same problem and then suggest how you would do it.
 
 ## Code rules
 
