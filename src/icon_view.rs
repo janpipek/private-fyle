@@ -13,6 +13,7 @@ use std::time::UNIX_EPOCH;
 
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::menu::ContextMenuExt as _;
+use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, Size, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -636,7 +637,8 @@ impl Render for IconGrid {
                             )
                             .track_scroll(&self.scroll)
                             .size_full(),
-                        ),
+                        )
+                        .child(Scrollbar::vertical(&self.scroll)),
                 ),
             )
     }
