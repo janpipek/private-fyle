@@ -66,10 +66,10 @@ palette. The bottom area shows status messages and running jobs.
 | Ctrl-K Ctrl-T       | Theme picker: arrows preview live, Enter keeps and saves to `config.toml`, Esc restores |
 | Right / Left        | Tree: expand / collapse (or go to parent); in icon view: next / previous cell |
 | Ctrl-1 / Ctrl-2     | List view / icon view for the active panel (View menu; saved as `left_view` / `right_view`) |
-| Alt-= / Alt--       | Larger / smaller icons in icon view (saved as `icon_size`) |
+| Alt-= / Alt--       | Larger / smaller base icon size in icon view (saved as `icon_size`; the drawn size also follows the UI zoom) |
 | Ctrl-R              | Refresh (also forgets computed folder sizes) |
 | Ctrl-Shift-S        | Calculate Sizes (View menu, palette, right-click): recursive size of the marked folders, else the folder under the cursor, else (cursor on `..` or a file) of every folder listed. Runs in the background, shows in the Size column (`… 1.2 G` while running, `≥ 1.2 G` when incomplete: unreadable entries or stopped); Esc stops. Symlinks are not followed, hard-linked files count once, other filesystems are skipped; not available inside archives. Sorting by size uses the results; the footer sums marked entries (`≥` and "n folders not measured" when unknown). Never runs automatically |
-| Ctrl-+ / Ctrl-- / Ctrl-0 | Zoom in / out / reset (also Ctrl-wheel throughout the panels and preview, including scrollable content); saved as `font_size` in `config.toml` |
+| Ctrl-+ / Ctrl-- / Ctrl-0 | Zoom in / out / reset (also Ctrl-wheel throughout the panels and preview, including scrollable content); saved as `font_size` in `config.toml`; in icon view it also scales the icons (drawn size = `icon_size` x font size / 16, `icon_size` itself is unchanged) |
 | Ctrl-Shift-C        | Cancel running copy/move/delete jobs (also a Cancel button per job) |
 | F10 / Ctrl-Q        | Quit                                      |
 
@@ -310,8 +310,9 @@ check, so marks do not rely on colour. Arrows move by cell and row, PgUp/PgDn
 by visible rows, Home/End to the ends; click, double-click, right-click,
 Space and all other panel commands work as in the list. Tree mode only
 applies to the list (switching to icons turns it off). Larger / Smaller Icons
-step through 48, 64, 96, 128 and 160 px. Images (png, jpeg, gif, webp, bmp,
-tiff up to 64 MiB, and supported RAW files using an embedded JPEG preview)
+step through 48, 64, 96, 128 and 160 px: the base size at the default zoom;
+UI zoom scales the drawn icons, cells, badges and thumbnails in proportion.
+Images (png, jpeg, gif, webp, bmp, tiff up to 64 MiB, and supported RAW files using an embedded JPEG preview)
 show a thumbnail instead of the icon once it is loaded, in
 the background and for the visible cells only. Thumbnails live in the shared
 freedesktop cache (`$XDG_CACHE_HOME/thumbnails`, size `normal`/`large`/

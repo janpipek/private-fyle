@@ -163,7 +163,7 @@ layout = "one_panel_inspector"
 
 Tree mode is a list view, so an `icons` panel does not start in tree mode.
 `left_view` and `right_view` accept `"list"` or `"icons"`. `icon_size` snaps
-to 48, 64, 96, 128, or 160 pixels; {{< key "Alt" "=" >}} and {{< key "Alt" "-" >}} step through those sizes and save the selection. `sort` accepts `"name"`, `"ext"`, `"size"`, or `"modified"`.
+to 48, 64, 96, 128, or 160 pixels; {{< key "Alt" "=" >}} and {{< key "Alt" "-" >}} step through those sizes and save the selection. This is the size at the default zoom; zooming scales the drawn icons in proportion to `font_size` without changing `icon_size`. `sort` accepts `"name"`, `"ext"`, `"size"`, or `"modified"`.
 
 `sort_descending` chooses the direction. The startup sort applies to the
 panels, but sorting from the View menu changes the active panel for the
