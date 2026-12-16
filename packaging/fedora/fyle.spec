@@ -4,7 +4,7 @@
 # crates in mock or Copr, is still to do (TODO.md).
 
 Name:           fyle
-Version:        0.1.4
+Version:        0.1.5
 Release:        1%{?dist}
 Summary:        Two-panel file manager
 
@@ -47,6 +47,12 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.janpipek.fy
 %{_datadir}/applications/io.github.janpipek.fyle.desktop
 
 %changelog
+* Wed Dec 16 2026 Jan Pipek <janpipek@users.noreply.github.com> - 0.1.5-1
+- Edit themes from the View menu and preview edits while typing
+- Reload theme files when they change on disk
+- Show a scrollbar in the icon view
+- Scale icon view icons with the UI zoom
+
 * Tue Dec 08 2026 Jan Pipek <janpipek@users.noreply.github.com> - 0.1.4-1
 - Add an Open With split button to the Preview header
 - Apply settings when config.toml is saved in the editor
