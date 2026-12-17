@@ -87,12 +87,6 @@ not to pursue an item.
       outside quotes, fall back to the extension. Optionally detect a header
       row and Latin-1/UTF-16 encodings; share the sniffer with tabular
       conversions in Tools later.
-- [ ] Idea: in icon view, Ctrl-+/-/0 and Ctrl-wheel should also scale the
-      icons, not only the label font; today icon size is a separate setting
-      (Larger/Smaller Icons, Alt-=/Alt--, `[panels] icon_size`). Decide
-      whether Ctrl-zoom over the grid steps `icon_size` (per panel or
-      global), scales it in proportion to the font size, or merges both
-      commands.
 - [ ] Idea: let tabular previews scroll beyond the 500-row sample without
       loading a full large file. Virtualize visible rows and design bounded,
       incremental fetching separately for CSV, Parquet and spreadsheets.
@@ -161,6 +155,20 @@ not to pursue an item.
 
 ## Done
 
+- [x] Icon view zoom: Ctrl-+/-/0 and Ctrl-wheel scale the icons with the
+      labels. Drawn size = `icon_size` x font size / 16 (`zoom::scaled_icon`);
+      Larger/Smaller Icons stays the base size and zooming never changes the
+      saved `icon_size`. Cells, thumbnails, badges and thumbnail cache size
+      class use the scaled size.
+- [x] Reload theme files when they change on disk: the themes folder is
+      watched and external edits, additions and removals apply live
+      (`themes/watch.rs`, `commander/theme_files.rs`).
+- [x] Preview theme edits while typing: the editor text of a theme file is
+      applied ~300 ms after typing stops; closing without saving restores
+      (`themes/preview.rs`, `commander/theme_files.rs`).
+- [x] Edit themes from View › Edit Theme…: copies a bundled or built-in theme
+      to the themes folder, opens it in the editor and applies it on save
+      (`themes/catalog.rs`, `themes/customize.rs`, `commander/theme_files.rs`).
 - [x] Preview header Open With split button: `Open in <app>` runs the first
       Shift-Enter choice, the chevron opens the same list; local files and
       folders only, mouse only (`preview_open.rs`).

@@ -26,6 +26,8 @@ pub fn bind_keys(cx: &mut App) {
 pub enum EditorEvent {
     Saved(String),
     Failed(String),
+    /// The text changed (every edit, saved or not).
+    Changed,
     Closed,
 }
 
@@ -85,6 +87,7 @@ impl EditorPane {
                     this.modified = modified;
                     cx.notify();
                 }
+                cx.emit(EditorEvent::Changed);
             }
         });
         Self {
@@ -94,6 +97,11 @@ impl EditorPane {
             close_after_save: false,
             _subscription: subscription,
         }
+    }
+
+    /// The current editor text, saved or not.
+    pub fn text(&self, cx: &App) -> SharedString {
+        self.state.read(cx).value()
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut App) {

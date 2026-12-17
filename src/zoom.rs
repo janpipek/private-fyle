@@ -37,6 +37,17 @@ pub fn mono(size: f32) -> f32 {
     size * DEFAULT_MONO / DEFAULT
 }
 
+/// The icon side in pixels at UI font size `font_size`: the base `icon_size`
+/// scaled in proportion to the zoom, rounded to whole pixels (at least 1).
+pub fn scaled_icon(icon_size: u32, font_size: f32) -> u32 {
+    let font = if font_size.is_finite() {
+        font_size
+    } else {
+        DEFAULT
+    };
+    ((icon_size as f32 * font / DEFAULT).round() as u32).max(1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -68,5 +79,15 @@ mod tests {
         assert_eq!(wheel_steps(12.0), Some(1));
         assert_eq!(wheel_steps(-12.0), Some(-1));
         assert_eq!(wheel_steps(0.0), None);
+    }
+
+    #[test]
+    fn icons_scale_with_the_font() {
+        assert_eq!(scaled_icon(64, DEFAULT), 64);
+        assert_eq!(scaled_icon(64, 32.0), 128);
+        assert_eq!(scaled_icon(48, 8.0), 24);
+        assert_eq!(scaled_icon(64, 17.5), 70);
+        assert_eq!(scaled_icon(64, f32::NAN), 64);
+        assert_eq!(scaled_icon(1, 8.0), 1);
     }
 }

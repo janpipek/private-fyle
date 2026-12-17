@@ -60,6 +60,7 @@ pub enum Cmd {
     ClearColumnFilter,
     ClearColumnFilters,
     SelectTheme,
+    EditTheme,
     ToggleCustomTitlebar,
     Refresh,
     CalculateSizes,
@@ -167,7 +168,7 @@ pub struct State {
 
 impl Cmd {
     /// Every command, in palette order.
-    pub const ALL: [Cmd; 80] = [
+    pub const ALL: [Cmd; 81] = [
         Cmd::Open,
         Cmd::OpenWith,
         Cmd::OpenInBrowser,
@@ -225,6 +226,7 @@ impl Cmd {
         Cmd::ImageFit,
         Cmd::ImageActualSize,
         Cmd::SelectTheme,
+        Cmd::EditTheme,
         Cmd::ToggleCustomTitlebar,
         Cmd::SelectColumns,
         Cmd::RemoveColumn,
@@ -301,6 +303,7 @@ impl Cmd {
             Cmd::ClearColumnFilter => "Clear column filter",
             Cmd::ClearColumnFilters => "Clear column filters",
             Cmd::SelectTheme => "Theme…",
+            Cmd::EditTheme => "Edit Theme…",
             Cmd::ToggleCustomTitlebar => "Custom Title Bar",
             Cmd::Refresh => "Refresh",
             Cmd::CalculateSizes => "Calculate Sizes",
@@ -386,6 +389,7 @@ impl Cmd {
             Cmd::OpenConfig => "Edit configuration (config.toml)",
             Cmd::EditShortcuts => "Edit keyboard shortcuts",
             Cmd::ManageRemotes => "Manage remotes in remotes.toml",
+            Cmd::EditTheme => "Edit the current theme's file (copied to the themes folder first)",
             Cmd::ZoomIn => "Zoom in UI",
             Cmd::ZoomOut => "Zoom out UI",
             Cmd::ZoomReset => "Reset UI zoom",
@@ -762,7 +766,7 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<Item>)> {
                 &[],
                 &[ZoomIn, ZoomOut, ZoomReset],
                 &[ImageZoomIn, ImageZoomOut, ImageFit, ImageActualSize],
-                &[SelectColumns, SelectTheme, ToggleCustomTitlebar],
+                &[SelectColumns, SelectTheme, EditTheme, ToggleCustomTitlebar],
                 &[CalculateSizes, Refresh],
             ]));
             view

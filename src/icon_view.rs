@@ -13,6 +13,7 @@ use std::time::UNIX_EPOCH;
 
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::menu::ContextMenuExt as _;
+use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, Size, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -81,9 +82,10 @@ pub struct IconGrid {
     /// the arrow keys depend on it, and it is not known before painting.
     area: Rc<Cell<(f32, f32)>>,
     drop_row: Rc<Cell<Option<usize>>>,
-    /// The (cursor, columns) last scrolled into view, so scrolling with the
-    /// wheel is not undone by the next repaint.
-    scrolled_to: Option<(usize, usize, u64, usize)>,
+    /// The (cursor, columns, generation, count, drawn icon size) last
+    /// scrolled into view, so scrolling with the wheel is not undone by the
+    /// next repaint but zooming or resizing re-scrolls.
+    scrolled_to: Option<(usize, usize, u64, usize, u32)>,
     context_menu: Option<ContextMenuBuilder>,
     /// Pending right-click target: the root sets `Folder`, a cell overrides it.
     context_target: Rc<Cell<Option<Target>>>,
@@ -171,12 +173,17 @@ impl IconGrid {
         (text, line, 2. * line)
     }
 
+    /// Icon side in pixels: the base size scaled by the UI zoom.
+    fn drawn_size(&self, cx: &App) -> u32 {
+        crate::zoom::scaled_icon(self.icon_size, f32::from(cx.theme().font_size))
+    }
+
     fn layout(&self, cx: &App) -> (Layout, f32) {
         let (_, _, label) = Self::label_metrics(cx);
         let (width, height) = self.area.get();
         // Before the first paint the width is unknown: assume a typical panel.
         let width = if width > 0. { width } else { 560. };
-        (Layout::new(width, self.icon_size, label), height)
+        (Layout::new(width, self.drawn_size(cx), label), height)
     }
 
     fn move_cursor(&mut self, mv: Move, cx: &mut Context<Self>) {
@@ -195,7 +202,7 @@ impl IconGrid {
     }
 
     /// The thumbnail identity of a row, if it can have one.
-    fn thumb_key(&self, row: &Row, in_archive: bool) -> Option<Key> {
+    fn thumb_key(&self, row: &Row, in_archive: bool, size: u32) -> Option<Key> {
         let root = self.thumb_root.as_deref()?;
         let entry = &row.entry;
         // Remote files are not on the disk to be thumbnailed.
@@ -210,7 +217,7 @@ impl IconGrid {
             .then(|| Key {
                 path: entry.path.clone(),
                 mtime,
-                class: SizeClass::for_pixels((self.icon_size as f32 * self.scale).ceil() as u32),
+                class: SizeClass::for_pixels((size as f32 * self.scale).ceil() as u32),
             })
     }
 
@@ -221,9 +228,10 @@ impl IconGrid {
         let (count, in_archive) = (folder.entries().len(), folder.archive().is_some());
         let around = rows.start.saturating_sub(1)..(rows.end + 1).min(layout.rows(count));
         let order = rows.clone().chain(around.filter(|row| !rows.contains(row)));
+        let size = self.drawn_size(cx);
         let keys: Vec<Key> = order
             .flat_map(|row| layout.cells(row, count))
-            .filter_map(|ix| self.thumb_key(folder.entries().get(ix)?, in_archive))
+            .filter_map(|ix| self.thumb_key(folder.entries().get(ix)?, in_archive, size))
             .collect();
         self.thumbs.want(keys);
         self.start_thumbnails(cx);
@@ -335,7 +343,7 @@ impl IconGrid {
         let entry = &row.entry;
         let in_archive = self.folder.read(cx).archive().is_some();
         let thumbnail = self
-            .thumb_key(row, in_archive)
+            .thumb_key(row, in_archive, self.drawn_size(cx))
             .and_then(|key| self.thumbs.get(&key).cloned());
         let expanded = false; // tree mode does not apply to the grid
         let icon = glyph(icons::icon_for_detected(
@@ -352,8 +360,9 @@ impl IconGrid {
                 })
                 .and_then(metadata::MetadataValues::recognition),
         ));
-        let size = self.icon_size as f32;
-        let badge = match self.icon_size {
+        let drawn = self.drawn_size(cx);
+        let size = drawn as f32;
+        let badge = match drawn {
             ..64 => Size::XSmall,
             64..128 => Size::Small,
             _ => Size::Medium,
@@ -578,8 +587,15 @@ impl Render for IconGrid {
         let (layout, _) = self.layout(cx);
         let folder = self.folder.read(cx);
         let (cursor, count) = (folder.cursor(), folder.entries().len());
-        // The listing changing (filter, other folder, refresh) re-scrolls too.
-        let key = (cursor, layout.cols, folder.generation(), count);
+        // The listing changing (filter, other folder, refresh) or the zoom
+        // re-scrolls too.
+        let key = (
+            cursor,
+            layout.cols,
+            folder.generation(),
+            count,
+            self.drawn_size(cx),
+        );
         if self.scrolled_to != Some(key) {
             self.scrolled_to = Some(key);
             self.scroll
@@ -650,7 +666,8 @@ impl Render for IconGrid {
                             )
                             .track_scroll(&self.scroll)
                             .size_full(),
-                        ),
+                        )
+                        .child(Scrollbar::vertical(&self.scroll)),
                 ),
             )
             .context_menu(move |menu, window, cx| match menu_target.take() {

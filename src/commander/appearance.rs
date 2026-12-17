@@ -7,7 +7,7 @@ use std::time::Duration;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::list::{List, ListState};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, IndexPath, Theme, ThemeRegistry, WindowExt as _, v_flex,
+    ActiveTheme as _, Disableable as _, IndexPath, Theme, WindowExt as _, v_flex,
 };
 use gpui_kit::*;
 
@@ -214,16 +214,9 @@ impl Commander {
     }
 
     pub fn select_theme(&mut self, _: &SelectTheme, window: &mut Window, cx: &mut Context<Self>) {
-        let registry = ThemeRegistry::global(cx);
-        let defaults = [
-            registry.default_light_theme().name.clone(),
-            registry.default_dark_theme().name.clone(),
-        ];
-        let names = registry
-            .themes()
-            .keys()
-            .filter(|name| !defaults.contains(name)) // offered as "Light"/"Dark"
-            .map(|name| name.to_string())
+        let names = themes::catalog(cx)
+            .names()
+            .map(String::from)
             .collect::<Vec<_>>();
         let picker = ThemePicker::new(names, &self.theme);
 

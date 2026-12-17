@@ -198,7 +198,7 @@ fn main() {
             if let Err(keymap_errors) = commander::validate_user_keys(&settings.keymap, cx) {
                 errors.extend(keymap_errors);
             }
-            errors.extend(themes::register_all(cx));
+            errors.extend(themes::load_catalog(cx));
             gpui_kit::open_window(options, cx, |window, cx| {
                 let choice = ThemeChoice::parse(&settings.theme);
                 if let Err(e) = themes::apply(&choice, window, cx) {

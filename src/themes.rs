@@ -2,15 +2,24 @@
 //!
 //! Bundled themes come from `themes/` (see `themes/README.md` for their
 //! origin and licences). Users can add more by placing `*.json` files in
-//! `<config dir>/fyle/themes/`. `config.toml`'s `theme` key selects one by
+//! `<config dir>/fyle/themes/`. `catalog` holds all named themes (installed
+//! as a global) so edited files can be reloaded; `customize` plans copying a
+//! theme into an editable user file. `config.toml`'s `theme` key selects one by
 //! name, or follows the system / forces the built-in light or dark theme.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode, ThemeRegistry};
 use gpui_kit::*;
+
+pub mod catalog;
+pub mod customize;
+pub mod preview;
+pub mod watch;
+
+use catalog::Catalog;
 
 /// Chooses a font with distinct bold and italic faces for rendered Markdown.
 /// GPUI's Linux text renderer can flatten those faces for variable UI fonts.
@@ -63,7 +72,7 @@ pub enum ThemeChoice {
     System,
     Light,
     Dark,
-    /// A registered theme, matched by name case-insensitively.
+    /// A catalog theme, matched by name case-insensitively.
     Named(String),
 }
 
@@ -147,47 +156,38 @@ pub fn user_themes_dir() -> Option<PathBuf> {
     dirs::config_dir().map(|dir| dir.join("fyle").join("themes"))
 }
 
-/// Registers bundled and user themes. User themes are registered first so a
-/// user file can replace a bundled theme of the same name. Returns errors for
-/// files that could not be loaded.
-pub fn register_all(cx: &mut App) -> Vec<String> {
-    let mut errors = Vec::new();
-    if let Some(dir) = user_themes_dir() {
-        errors.extend(register_dir(&dir, cx));
-    }
-    let registry = ThemeRegistry::global_mut(cx);
-    for (name, json) in BUNDLED {
-        if let Err(e) = registry.load_themes_from_str(json) {
-            errors.push(format!("bundled theme {name}: {e}"));
-        }
-    }
+struct CatalogGlobal(Arc<Catalog>);
+
+impl Global for CatalogGlobal {}
+
+/// The installed theme catalog (empty until `install` ran).
+pub fn catalog(cx: &App) -> Arc<Catalog> {
+    cx.try_global::<CatalogGlobal>()
+        .map(|global| global.0.clone())
+        .unwrap_or_default()
+}
+
+/// Replaces the installed theme catalog.
+pub fn install(catalog: Catalog, cx: &mut App) {
+    cx.set_global(CatalogGlobal(Arc::new(catalog)));
+}
+
+/// Loads bundled and user themes, installs them and returns the errors for
+/// files that could not be loaded. Blocks on the file system; used at startup.
+pub fn load_catalog(cx: &mut App) -> Vec<String> {
+    let catalog = Catalog::load(user_themes_dir().as_deref());
+    let errors = catalog.errors().to_vec();
+    install(catalog, cx);
     errors
 }
 
-fn register_dir(dir: &Path, cx: &mut App) -> Vec<String> {
-    let Ok(items) = std::fs::read_dir(dir) else {
-        return Vec::new(); // No user themes directory.
-    };
-    let mut paths: Vec<_> = items
-        .filter_map(|i| i.ok().map(|i| i.path()))
-        .filter(|p| p.extension().is_some_and(|e| e == "json"))
-        .collect();
-    paths.sort();
-    let registry = ThemeRegistry::global_mut(cx);
-    let mut errors = Vec::new();
-    for path in paths {
-        let result = std::fs::read_to_string(&path)
-            .map_err(|e| e.to_string())
-            .and_then(|json| {
-                registry
-                    .load_themes_from_str(&json)
-                    .map_err(|e| e.to_string())
-            });
-        if let Err(e) = result {
-            errors.push(format!("{}: {e}", path.display()));
-        }
-    }
-    errors
+/// Whether `path` is a `*.json` file directly inside the user themes folder.
+pub fn is_user_theme_file(path: &Path) -> bool {
+    user_themes_dir().is_some_and(|dir| is_theme_file_in(path, &dir))
+}
+
+fn is_theme_file_in(path: &Path, dir: &Path) -> bool {
+    catalog::is_theme_file_name(path) && path.parent() == Some(dir)
 }
 
 /// Applies the chosen theme to the app.
@@ -205,6 +205,10 @@ pub fn apply(choice: &ThemeChoice, window: &mut Window, cx: &mut App) -> Result<
 }
 
 fn find(name: &str, cx: &App) -> Option<Rc<ThemeConfig>> {
+    if let Some(entry) = catalog(cx).get(name) {
+        return Some(Rc::new(entry.config.clone()));
+    }
+    // The built-in default themes are not part of the catalog.
     ThemeRegistry::global(cx)
         .themes()
         .values()
@@ -217,7 +221,7 @@ mod tests {
     // Not `super::*`: gpui's glob export would shadow `#[test]`.
     #[cfg(target_os = "linux")]
     use super::rich_text_font;
-    use super::{BUNDLED, ThemeChoice, ThemePicker};
+    use super::{BUNDLED, ThemeChoice, ThemePicker, is_theme_file_in};
     #[cfg(target_os = "linux")]
     use gpui_kit::SharedString;
     use gpui_kit::component::ThemeSet;
@@ -254,6 +258,15 @@ mod tests {
         assert!(names.contains("tokyo night"));
         assert_eq!(BUNDLED.len(), 8);
         assert_eq!(names.len(), 18);
+    }
+
+    #[test]
+    fn recognizes_theme_files_directly_in_the_folder() {
+        let dir = std::path::Path::new("/c/fyle/themes");
+        assert!(is_theme_file_in(&dir.join("a.json"), dir));
+        assert!(!is_theme_file_in(&dir.join("a.txt"), dir));
+        assert!(!is_theme_file_in(&dir.join("sub/a.json"), dir));
+        assert!(!is_theme_file_in(std::path::Path::new("/c/a.json"), dir));
     }
 
     #[test]

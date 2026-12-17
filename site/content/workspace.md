@@ -15,6 +15,8 @@ while View is selected closes the inspector. {{< key "Alt" "Enter" >}} opens Pro
 Each panel can use list or icon view. The two views show the same entries and
 keep the cursor when switching. In icon view, arrows move by cell or row; use
 {{< key "Alt" "=" >}} to increase icon size and {{< key "Alt" "-" >}} to decrease it.
+Zoom ({{< key "Ctrl" "+" >}} / {{< key "Ctrl" "-" >}} / {{< key "Ctrl" "0" >}}, or
+{{< key "Ctrl" "wheel" >}}) scales the icons together with the labels.
 
 Use the column headers to adjust the listing:
 

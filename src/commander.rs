@@ -18,6 +18,7 @@ mod preview_open;
 mod remotes;
 mod remotes_view;
 mod search;
+mod theme_files;
 mod tools;
 mod view;
 mod web;
@@ -190,6 +191,22 @@ pub struct Commander {
     _columns_save_task: Task<()>,
     /// Reading `config.toml` after the built-in editor saved it.
     _settings_reload_task: Task<()>,
+    /// Reloading the theme files after one was saved.
+    _theme_reload_task: Task<()>,
+    /// A forced reload (preview to undo) is pending; survives task replacement.
+    theme_reload_force: bool,
+    /// Watches the themes folder for changes made outside fyle.
+    theme_watcher: Option<crate::themes::watch::ThemeWatcher>,
+    /// Polls `theme_watcher` and reloads the themes.
+    _theme_watch_task: Task<()>,
+    /// Creating a theme file for Edit Theme.
+    _theme_edit_task: Task<()>,
+    /// Debounced parse and preview of a theme file being edited.
+    _theme_preview_task: Task<()>,
+    /// The editor window whose unsaved theme text is previewed.
+    theme_preview: Option<AnyWindowHandle>,
+    /// A theme edit was typed and its debounced preview has not landed yet.
+    theme_preview_pending: bool,
     /// Whether custom title bars are requested at the next application start.
     custom_titlebar: bool,
     custom_titlebar_saving: bool,
@@ -457,6 +474,14 @@ impl Commander {
             _custom_titlebar_save_task: Task::ready(()),
             _columns_save_task: Task::ready(()),
             _settings_reload_task: Task::ready(()),
+            _theme_reload_task: Task::ready(()),
+            theme_reload_force: false,
+            theme_watcher: None,
+            _theme_watch_task: Task::ready(()),
+            _theme_edit_task: Task::ready(()),
+            _theme_preview_task: Task::ready(()),
+            theme_preview: None,
+            theme_preview_pending: false,
             custom_titlebar: settings.window.custom_titlebar,
             custom_titlebar_saving: false,
             theme: settings.theme.clone(),
@@ -483,6 +508,7 @@ impl Commander {
     /// Called once the entity exists (the preview needs `self`'s context).
     pub fn init(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.warm_open_with_catalog(window, cx);
+        self.watch_themes(window, cx);
         for (ix, view) in self.views.iter().enumerate() {
             let commander = cx.weak_entity();
             let focus = view.read(cx).focus_handle(cx);
@@ -654,6 +680,7 @@ impl Render for Commander {
             .on_action(cx.listener(Self::edit_file))
             .on_action(cx.listener(Self::new_file))
             .on_action(cx.listener(Self::select_theme))
+            .on_action(cx.listener(Self::edit_theme))
             .on_action(cx.listener(Self::toggle_custom_titlebar))
             .on_action(cx.listener(Self::command_palette))
             .on_action(cx.listener(Self::help))
