@@ -15,6 +15,13 @@ if [[ -z "$version" || "$version" != "$spec_version" ]]; then
     exit 1
 fi
 
+# CHANGELOG.md is the only changelog; the RPM %changelog is written from it.
+packager="Jan Pipek <janpipek@users.noreply.github.com>"
+if ! grep -qE "^## ${version//./\\.} - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md; then
+    echo "error: CHANGELOG.md has no '## $version - YYYY-MM-DD' entry" >&2
+    exit 1
+fi
+
 missing=()
 for package in rpm-build desktop-file-utils; do
     rpm -q "$package" >/dev/null 2>&1 || missing+=("$package")
@@ -38,7 +45,29 @@ mkdir -p "$top_dir"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS,TMP}
 cp -p target/release/fyle packaging/linux/io.github.janpipek.fyle.desktop \
     LICENSE README.md "$top_dir/SOURCES/"
 
-rpmbuild -bb "$spec" \
+# Turns "## 1.2.3 - 2026-01-31" headings into "* Sat Jan 31 2026 <packager> - 1.2.3-1"
+# and keeps the "- " lines below them, with a blank line between releases.
+rpm_changelog() {
+    local line heading_version heading_date separator=""
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^##\ ([^ ]+)\ -\ ([0-9-]+)$ ]]; then
+            heading_version=${BASH_REMATCH[1]}
+            heading_date=$(LC_ALL=C date -d "${BASH_REMATCH[2]}" '+%a %b %d %Y')
+            printf '%s' "$separator"
+            echo "* $heading_date $packager - $heading_version-1"
+            separator=$'\n'
+        elif [[ "$line" == "- "* ]]; then
+            echo "$line"
+        fi
+    done < <(sed -n '/^## /,$p' CHANGELOG.md)
+}
+work_spec="$top_dir/SPECS/fyle.spec"
+{
+    sed '/^%changelog$/q' "$spec"
+    rpm_changelog
+} >"$work_spec"
+
+rpmbuild -bb "$work_spec" \
     --define "_topdir $top_dir" \
     --define "_tmppath $top_dir/TMP"
 
