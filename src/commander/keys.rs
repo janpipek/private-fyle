@@ -324,6 +324,7 @@ fn panel_bindings(context: &'static str, tree_keys: bool) -> Vec<KeyBinding> {
 }
 
 pub fn bind_keys(cx: &mut App) {
+    super::run_executable::bind(cx);
     // Window-wide keys; panel keys are bound in the table context so they do
     // not fire while typing in the editor.
     let ctx = Some(CONTEXT);

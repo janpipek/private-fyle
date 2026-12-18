@@ -7,6 +7,39 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{WindowExt as _, h_flex};
 use gpui_kit::*;
 
+actions!(fyle_run_executable, [RunInTerminal]);
+
+/// The open "Run executable" dialog's target, for the global key handler.
+struct Pending(Option<(WeakEntity<Commander>, PathBuf)>);
+
+impl Global for Pending {}
+
+/// Binds Shift-Enter in dialogs to "Run in Terminal" and installs its
+/// handler; it acts only while the Run executable dialog is open.
+pub fn bind(cx: &mut App) {
+    cx.set_global(Pending(None));
+    cx.bind_keys([KeyBinding::new(
+        "shift-enter",
+        RunInTerminal,
+        Some("Dialog"),
+    )]);
+    cx.on_action(|_: &RunInTerminal, cx| {
+        let Some((this, path)) = cx.global_mut::<Pending>().0.take() else {
+            return;
+        };
+        if let Some(window) = cx.active_window() {
+            let _ = window.update(cx, |_, window, cx| {
+                window.close_dialog(cx);
+                let _ = this.update(cx, |this, cx| {
+                    this.run_executable(&path, true);
+                    this.focus_active(window, cx);
+                    cx.notify();
+                });
+            });
+        }
+    });
+}
+
 use super::Commander;
 use crate::tools;
 
@@ -22,6 +55,7 @@ impl Commander {
     ) {
         let this = cx.entity().downgrade();
         let path = path.to_path_buf();
+        cx.set_global(Pending(Some((this.clone(), path.clone()))));
         let description = format!("Run {}?", path.display());
         window.open_alert_dialog(cx, move |dialog, _, _| {
             let button = |id: &'static str, label: &'static str, terminal: Option<bool>| {
@@ -40,14 +74,30 @@ impl Commander {
             dialog
                 .title("Run executable")
                 .description(description.clone())
+                .on_close(|_, _, cx| cx.set_global(Pending(None)))
+                .on_ok({
+                    let (this, path) = (this.clone(), path.clone());
+                    move |_, window, cx| {
+                        let _ = this.update(cx, |this, cx| {
+                            this.run_executable(&path, false);
+                            this.focus_active(window, cx);
+                            cx.notify();
+                        });
+                        true
+                    }
+                })
                 .footer(
                     h_flex()
                         .w_full()
                         .gap_2()
                         .child(div().flex_1())
-                        .child(button("cancel", "Cancel", None))
-                        .child(button("terminal", "Run in Terminal", Some(true)))
-                        .child(button("run", "Run", Some(false)).primary()),
+                        .child(button("cancel", "Cancel (Esc)", None))
+                        .child(button(
+                            "terminal",
+                            "Run in Terminal (Shift+Enter)",
+                            Some(true),
+                        ))
+                        .child(button("run", "Run (Enter)", Some(false)).primary()),
                 )
         });
     }
