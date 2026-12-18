@@ -73,7 +73,6 @@ impl Commander {
             };
             dialog
                 .title("Run executable")
-                .width(px(640.))
                 .description(description.clone())
                 .on_close(|_, _, cx| cx.set_global(Pending(None)))
                 .on_ok({
@@ -92,13 +91,9 @@ impl Commander {
                         .w_full()
                         .gap_2()
                         .child(div().flex_1())
-                        .child(button("cancel", "Cancel (Esc)", None))
-                        .child(button(
-                            "terminal",
-                            "Run in Terminal (Shift+Enter)",
-                            Some(true),
-                        ))
-                        .child(button("run", "Run (Enter)", Some(false)).primary()),
+                        .child(button("cancel", "Cancel", None))
+                        .child(button("terminal", "Run in Terminal", Some(true)))
+                        .child(button("run", "Run", Some(false)).primary()),
                 )
         });
     }
