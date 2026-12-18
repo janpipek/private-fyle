@@ -17,6 +17,7 @@ mod panel_view;
 mod preview_open;
 mod remotes;
 mod remotes_view;
+mod run_executable;
 mod search;
 mod theme_files;
 mod tools;

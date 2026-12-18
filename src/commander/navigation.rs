@@ -46,7 +46,7 @@ impl Commander {
                     self.open_remote_file(crate::location::Location::Remote(location), window, cx)
                 }
                 crate::location::Location::Local(path) => {
-                    self.open_local_file(path.as_path());
+                    self.open_local_file(path.as_path(), window, cx);
                 }
                 crate::location::Location::Archive { .. } => {}
             }
@@ -55,9 +55,14 @@ impl Commander {
     }
 
     /// Opens a local file with the first matching opener, else the system
-    /// default. Returns whether something was started (else the status
-    /// says why not).
-    pub fn open_local_file(&mut self, path: &Path) -> bool {
+    /// default; an executable asks first. Returns whether something was
+    /// started (else the status says why not, or a dialog is open).
+    pub fn open_local_file(
+        &mut self,
+        path: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let rule = crate::openers::matching(&self.openers, path)
             .first()
             .cloned()
@@ -65,22 +70,8 @@ impl Commander {
         match rule {
             Some(rule) => self.run_opener(&rule, path),
             None if cfg!(unix) && crate::openers::is_runnable(path) => {
-                let started = std::process::Command::new(path)
-                    .current_dir(path.parent().unwrap_or(Path::new("/")))
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .spawn();
-                match started {
-                    Ok(_) => {
-                        self.status = format!("Started {}", tools::file_name(path)).into();
-                        true
-                    }
-                    Err(e) => {
-                        self.status = format!("{}: {e}", path.display()).into();
-                        false
-                    }
-                }
+                self.confirm_run_executable(path, window, cx);
+                false
             }
             None => match open::that_detached(path) {
                 Ok(()) => true,

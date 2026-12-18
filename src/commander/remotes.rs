@@ -771,7 +771,7 @@ impl Commander {
         let fetched = Arc::new(std::sync::Mutex::new(None::<rjobs::LocalCopy>));
         let worker_copy = fetched.clone();
         let after_copy = fetched.clone();
-        let after: super::jobs::AfterJob = Box::new(move |this, outcome, _, cx| {
+        let after: super::jobs::AfterJob = Box::new(move |this, outcome, window, cx| {
             if outcome.done != 1 {
                 return;
             }
@@ -780,7 +780,7 @@ impl Commander {
                 .expect("remote open copy lock is never poisoned")
                 .take();
             let Some(copy) = copy else { return };
-            if this.open_local_file(&copy.path) {
+            if this.open_local_file(&copy.path, window, cx) {
                 this.remote_open_copy = Some(copy);
                 this.status =
                     format!("Opened {name}: a downloaded copy, edits are not uploaded back").into();
