@@ -27,7 +27,12 @@ pub fn bind(cx: &mut App) {
         let Some((this, path)) = cx.global_mut::<Pending>().0.take() else {
             return;
         };
-        if let Some(window) = cx.active_window() {
+        let Some(window) = cx.active_window() else {
+            return;
+        };
+        // The action runs inside an update of this window, which cannot be
+        // entered again; do the work once that update has finished.
+        cx.defer(move |cx| {
             let _ = window.update(cx, |_, window, cx| {
                 window.close_dialog(cx);
                 let _ = this.update(cx, |this, cx| {
@@ -36,7 +41,7 @@ pub fn bind(cx: &mut App) {
                     cx.notify();
                 });
             });
-        }
+        });
     });
 }
 
