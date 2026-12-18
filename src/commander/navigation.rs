@@ -64,6 +64,24 @@ impl Commander {
             .cloned();
         match rule {
             Some(rule) => self.run_opener(&rule, path),
+            None if cfg!(unix) && crate::openers::is_runnable(path) => {
+                let started = std::process::Command::new(path)
+                    .current_dir(path.parent().unwrap_or(Path::new("/")))
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn();
+                match started {
+                    Ok(_) => {
+                        self.status = format!("Started {}", tools::file_name(path)).into();
+                        true
+                    }
+                    Err(e) => {
+                        self.status = format!("{}: {e}", path.display()).into();
+                        false
+                    }
+                }
+            }
             None => match open::that_detached(path) {
                 Ok(()) => true,
                 Err(e) => {

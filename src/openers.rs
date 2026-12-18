@@ -89,6 +89,26 @@ pub fn matching_entry<'a>(openers: &'a [Opener], path: &Path, is_dir: bool) -> V
         .collect()
 }
 
+/// Whether `path` is a regular file with an execute bit that is a native
+/// binary (ELF) or a `#!` script. `xdg-open` refuses these (KIO: "for
+/// security reasons, launching executables is not allowed"), so Enter runs
+/// them directly, as Krusader and Midnight Commander do.
+pub fn is_runnable(path: &Path) -> bool {
+    use std::io::Read;
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
+        return false;
+    }
+    let mut head = [0u8; 4];
+    let Ok(read) = std::fs::File::open(path).and_then(|mut f| f.read(&mut head)) else {
+        return false;
+    };
+    head[..read].starts_with(b"\x7fELF") || head[..read].starts_with(b"#!")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,5 +170,22 @@ mod tests {
             matching_entry(&rules, Path::new("/x/notes"), true)[0].label,
             "Folder"
         );
+    }
+
+    #[test]
+    fn runnable_needs_execute_bit_and_binary_or_shebang() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::TempDir::new().expect("temp dir");
+        let make = |name: &str, content: &[u8], mode: u32| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, content).expect("write");
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).expect("chmod");
+            path
+        };
+        assert!(is_runnable(&make("elf", b"\x7fELF\x02", 0o755)));
+        assert!(is_runnable(&make("script", b"#!/bin/sh\n", 0o755)));
+        assert!(!is_runnable(&make("plain_x", b"hello", 0o755)));
+        assert!(!is_runnable(&make("elf_no_x", b"\x7fELF\x02", 0o644)));
+        assert!(!is_runnable(dir.path()));
     }
 }

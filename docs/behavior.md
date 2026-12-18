@@ -409,7 +409,9 @@ A system entry that runs the same command as a configured opener is dropped,
 and the opener takes the "(default)" mark. Entries whose program is missing
 are greyed out with the reason. On Linux, desktop entries obey `OnlyShowIn`
 and `NotShowIn` for the current desktop. Enter is unchanged: it runs the first
-matching opener, or `xdg-open` (through the `open` crate).
+matching opener; else it starts an executable file (ELF binary or `#!` script with an
+execute bit) directly, since `xdg-open`/KIO refuses those; else `xdg-open`
+(through the `open` crate).
 
 The Preview header ends with an Open With split button (mouse only, no key).
 Its main part reads `Open in <app>` and runs the first Shift-Enter choice: the
