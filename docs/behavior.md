@@ -410,7 +410,7 @@ and the opener takes the "(default)" mark. Entries whose program is missing
 are greyed out with the reason. On Linux, desktop entries obey `OnlyShowIn`
 and `NotShowIn` for the current desktop. Enter is unchanged: it runs the first
 matching opener; else, for an executable file (ELF binary or `#!` script with an
-execute bit, which `xdg-open`/KIO refuses), a dialog offers Run, Run in Terminal
+execute bit, which `xdg-open`/KIO refuses), a dialog (also for the Open With "System default" choice) offers Run, Run in Terminal
 (the `[terminal]` command) or Cancel, because nothing can tell whether a program
 needs a terminal; else `xdg-open` (through the `open` crate).
 

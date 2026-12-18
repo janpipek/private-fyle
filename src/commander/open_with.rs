@@ -271,6 +271,9 @@ impl Commander {
             Choice::App(app) => {
                 self.run_application(&app, path);
             }
+            Choice::SystemDefault if cfg!(unix) && crate::openers::is_runnable(path) => {
+                self.confirm_run_executable(path, window, cx);
+            }
             Choice::SystemDefault => {
                 if let Err(e) = open::that_detached(path) {
                     self.status = format!("Cannot open {}: {e}", path.display()).into();
