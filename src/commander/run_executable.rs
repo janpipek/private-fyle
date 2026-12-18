@@ -57,6 +57,9 @@ impl Commander {
         let path = path.to_path_buf();
         cx.set_global(Pending(Some((this.clone(), path.clone()))));
         let description = format!("Run {}?", path.display());
+        // Enter is bound to the dialog's confirm action, which wins over the
+        // focused button; these handles let it follow the focused button.
+        let (cancel_focus, terminal_focus) = (cx.focus_handle(), cx.focus_handle());
         window.open_alert_dialog(cx, move |dialog, _, _| {
             let button = |id: &'static str, label: &'static str, terminal: Option<bool>| {
                 let (this, path) = (this.clone(), path.clone());
@@ -77,9 +80,15 @@ impl Commander {
                 .on_close(|_, _, cx| cx.set_global(Pending(None)))
                 .on_ok({
                     let (this, path) = (this.clone(), path.clone());
+                    let (cancel_focus, terminal_focus) =
+                        (cancel_focus.clone(), terminal_focus.clone());
                     move |_, window, cx| {
+                        if cancel_focus.contains_focused(window, cx) {
+                            return true;
+                        }
+                        let terminal = terminal_focus.contains_focused(window, cx);
                         let _ = this.update(cx, |this, cx| {
-                            this.run_executable(&path, false);
+                            this.run_executable(&path, terminal);
                             this.focus_active(window, cx);
                             cx.notify();
                         });
@@ -91,8 +100,16 @@ impl Commander {
                         .w_full()
                         .gap_2()
                         .child(div().flex_1())
-                        .child(button("cancel", "Cancel  ⎋", None))
-                        .child(button("terminal", "Run in Terminal  ⇧⏎", Some(true)))
+                        .child(div().track_focus(&cancel_focus).child(button(
+                            "cancel",
+                            "Cancel  ⎋",
+                            None,
+                        )))
+                        .child(div().track_focus(&terminal_focus).child(button(
+                            "terminal",
+                            "Run in Terminal  ⇧⏎",
+                            Some(true),
+                        )))
                         .child(button("run", "Run  ⏎", Some(false)).primary()),
                 )
         });
