@@ -91,9 +91,9 @@ impl Commander {
                         .w_full()
                         .gap_2()
                         .child(div().flex_1())
-                        .child(button("cancel", "Cancel", None))
-                        .child(button("terminal", "Run in Terminal", Some(true)))
-                        .child(button("run", "Run", Some(false)).primary()),
+                        .child(button("cancel", "Cancel  ⎋", None))
+                        .child(button("terminal", "Run in Terminal  ⇧⏎", Some(true)))
+                        .child(button("run", "Run  ⏎", Some(false)).primary()),
                 )
         });
     }
