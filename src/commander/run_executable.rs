@@ -73,6 +73,7 @@ impl Commander {
             };
             dialog
                 .title("Run executable")
+                .width(px(640.))
                 .description(description.clone())
                 .on_close(|_, _, cx| cx.set_global(Pending(None)))
                 .on_ok({
