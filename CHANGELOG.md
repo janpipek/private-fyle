@@ -2,6 +2,11 @@
 
 User-visible changes per release, newest first.
 
+## 0.1.7 - 2026-12-23
+
+- Run executable files on Enter after asking, with a choice to run them in a terminal
+- Ask before running an executable from Open With system default
+
 ## 0.1.6 - 2026-12-17
 
 - Show a folder menu on right-click in empty panel space
