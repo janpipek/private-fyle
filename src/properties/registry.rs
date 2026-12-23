@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::{geo, media, package, parquet, sqlite, xattrs};
+use super::{document, geo, media, package, parquet, sqlite, xattrs};
 use crate::extensions::properties::{Handle, PreparedSection};
 use crate::properties::{GroupId, GroupStatus, PropertyGroup, Selection};
 
@@ -82,6 +82,7 @@ impl Registry {
         registry.register(Box::new(parquet::Provider));
         registry.register(Box::new(sqlite::Provider));
         registry.register(Box::new(package::Provider));
+        registry.register(Box::new(document::Provider));
         registry.register(Box::new(media::Provider));
         registry.register(Box::new(geo::Provider::new()));
         registry.register(Box::new(xattrs::Provider));

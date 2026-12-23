@@ -111,6 +111,8 @@ not to pursue an item.
       shortcuts for the Copy/Move choice. Check behavior on a full desktop.
 - [ ] Legacy Word (DOC) in F3: out of scope for now (no pure-Rust reader);
       decide later whether to add one or an optional external converter.
+      When it lands, also read DOC/XLS metadata (OLE SummaryInformation,
+      e.g. via `cfb`) into the `formats/document` model for Properties.
 - [ ] Tabular conversions in the Tools Convert group: extend the existing
       CSV conversions to cover CSV, Parquet and Excel (XLS/XLSX) in both
       directions. Reuse format readers with inspection where practical;
@@ -155,6 +157,12 @@ not to pursue an item.
 
 ## Done
 
+- [x] Properties shows document metadata for local PDF (`pdfinfo`), Office
+      Open XML (DOCX/XLSX/PPTX), OpenDocument and EPUB files: a Document group
+      with title, author, keywords, dates, application and more, and a
+      Statistics subgroup (pages, slides, words, characters, paragraphs).
+      UI-independent `formats/document` model; the PDF preview no longer
+      keeps unused metadata.
 - [x] Icon view zoom: Ctrl-+/-/0 and Ctrl-wheel scale the icons with the
       labels. Drawn size = `icon_size` x font size / 16 (`zoom::scaled_icon`);
       Larger/Smaller Icons stays the base size and zooming never changes the
@@ -727,6 +735,9 @@ not to pursue an item.
 - Release binary around 100 MB or less, a soft goal: currently 75 MB
   (19 MB gzipped) with the release profile (strip, LTO, one codegen unit)
   and every syntax grammar kept.
+
+- Document metadata columns (Author, Title, Pages) built on the
+  `formats/document` model, like the EXIF columns.
 
 - Windows (paused): Quick Access pins in Go to (needs the shell API), CI, cross-checks.
 

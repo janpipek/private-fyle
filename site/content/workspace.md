@@ -11,6 +11,10 @@ Choose a workspace layout from the View menu or command palette:
 
 The inspector has View and Properties tabs. {{< key "F3" >}} opens View; using it again
 while View is selected closes the inspector. {{< key "Alt" "Enter" >}} opens Properties.
+For local PDF, Word/Excel/PowerPoint (DOCX, XLSX, PPTX), OpenDocument and EPUB
+files, Properties includes a Document group with the title, author, keywords,
+dates, creating application and statistics such as page and word counts. PDF
+details need Poppler's `pdfinfo`.
 
 Each panel can use list or icon view. The two views show the same entries and
 keep the cursor when switching. In icon view, arrows move by cell or row; use

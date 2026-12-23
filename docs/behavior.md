@@ -151,6 +151,23 @@ truncation/replacement. Reads/decompression check cancellation and a two-second
 deadline. Symlinks inspect regular-file targets, failures leave filesystem facts
 visible, and remote/archive Properties remains listing-only. This adds metadata
 inspection rather than a new package-content viewer. Local
+regular documents show a Document group: format (with PDF, OpenDocument or EPUB
+version), title, subject, author, keywords, description, language, publisher,
+company, published/created/modified dates, last modified by, application,
+producer, revision and PDF encryption, plus a Statistics subgroup with pages,
+slides, words, characters and paragraphs. Only values stored in the file are
+shown. Formats are chosen by extension: PDF through Poppler's `pdfinfo
+-isodates` (ten-second deadline, cancellable, 256 KiB output; a missing
+`pdfinfo` shows an installation hint), Office Open XML (`docx`, `xlsx`, `pptx`,
+macro-enabled and template variants) from `docProps/core.xml` and `app.xml`,
+OpenDocument (`odt`, `ods`, `odp`, `odg` and templates) from `meta.xml`, where
+`meta:initial-creator` is the author and `dc:creator` the last editor and ODP
+page counts are slides, and EPUB from the package document named by
+`META-INF/container.xml`, with all creators as authors and subjects as
+keywords. XML entries are capped at 1 MiB without DTDs; values keep at most
+4,096 characters and lists 64 items, with visible truncation. Zoneless dates
+are local time; dates that are not full date-times (an EPUB's `2020`) stay text.
+Legacy DOC/XLS metadata waits for the legacy DOC decision. Local
 regular audio and video files show Container, Video,
 Audio and Subtitles groups from `ffprobe`; unavailable `ffprobe` and probe
 failures appear in Properties without hiding filesystem facts. The shared

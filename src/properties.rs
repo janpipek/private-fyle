@@ -10,6 +10,7 @@ use std::time::SystemTime;
 use crate::entry::{Attrs, Entry};
 use crate::location::Location;
 
+mod document;
 mod filesystem;
 mod geo;
 mod git;

@@ -153,13 +153,11 @@ pub enum Content {
     /// An image the view loads from `path` (a PDF's rendered first page).
     Image { path: PathBuf },
     /// A PDF whose pages the preview view renders lazily; `sizes` holds one
-    /// size in points per page. Metadata stays in the model for later use by
-    /// file properties.
+    /// size in points per page. Properties shows the document metadata.
     Pdf {
         path: PathBuf,
         pages: usize,
         sizes: Vec<(f32, f32)>,
-        metadata: Vec<(String, String)>,
     },
     /// A workbook: sheet names, with the first sheet's sample. The view loads
     /// other sheets on demand with [`read_sheet`].

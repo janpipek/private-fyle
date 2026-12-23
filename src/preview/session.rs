@@ -330,7 +330,6 @@ mod tests {
             path: PathBuf::from("sample.pdf"),
             pages: 3,
             sizes: vec![(595.0, 842.0); 3],
-            metadata: Vec::new(),
         })
     }
 

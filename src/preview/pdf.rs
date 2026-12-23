@@ -1,4 +1,4 @@
-//! PDF metadata, page sizes and on-demand page rendering through Poppler.
+//! PDF page count, page sizes and on-demand page rendering through Poppler.
 
 use std::io::{self, Read};
 use std::path::Path;
@@ -7,8 +7,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use super::{Content, Previewer, Probe};
+use crate::formats::document::pdf as pdf_info;
+use crate::formats::document::{Field, Value};
 
-/// Loads PDF metadata and supports on-demand page rendering through Poppler.
+/// Loads PDF page sizes and supports on-demand page rendering through Poppler.
 pub struct PdfPreviewer;
 
 impl Previewer for PdfPreviewer {
@@ -36,33 +38,28 @@ impl Previewer for PdfPreviewer {
             }
             Err(e) => return Err(e),
         }
-        let metadata = Command::new("pdfinfo")
+        let pages = Command::new("pdfinfo")
             .arg(&probe.path)
             .output()
             .ok()
             .filter(|output| output.status.success())
-            .map(|output| parse_info(&String::from_utf8_lossy(&output.stdout)))
-            .unwrap_or_default();
-        let pages = page_count(&metadata).unwrap_or(1);
+            .and_then(|output| page_count(&String::from_utf8_lossy(&output.stdout)))
+            .unwrap_or(1);
         let sizes = page_sizes(&probe.path, pages);
         Ok(Content::Pdf {
             path: probe.path.clone(),
             pages,
             sizes,
-            metadata,
         })
     }
 }
 
-/// Number of pages reported by `pdfinfo`, when present and valid.
-fn page_count(metadata: &[(String, String)]) -> Option<usize> {
-    metadata
-        .iter()
-        .find(|(key, _)| key == "Pages")?
-        .1
-        .parse()
-        .ok()
-        .filter(|pages| *pages > 0)
+/// Number of pages in `pdfinfo` output, when present and valid.
+fn page_count(info: &str) -> Option<usize> {
+    match pdf_info::parse(info).get(Field::Pages)? {
+        Value::Count(pages) if *pages > 0 => usize::try_from(*pages).ok(),
+        _ => None,
+    }
 }
 
 /// Most pages whose sizes are read up front; later pages reuse the last one.
@@ -248,59 +245,20 @@ fn parse_ppm(bytes: &[u8]) -> io::Result<PageImage> {
     })
 }
 
-/// The interesting lines of `pdfinfo` output.
-fn parse_info(text: &str) -> Vec<(String, String)> {
-    const KEYS: &[&str] = &[
-        "Title",
-        "Author",
-        "Creator",
-        "Producer",
-        "CreationDate",
-        "Pages",
-        "Page size",
-    ];
-    let mut info: Vec<(String, String)> = text
-        .lines()
-        .filter_map(|line| {
-            let (key, value) = line.split_once(':')?;
-            let value = value.trim();
-            (KEYS.contains(&key) && !value.is_empty()).then(|| (key.to_string(), value.to_string()))
-        })
-        .collect();
-    info.sort_by_key(|(key, _)| KEYS.iter().position(|k| k == key));
-    info
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{PdfPreviewer, page_count, parse_info, parse_page_sizes, parse_ppm};
+    use super::{PdfPreviewer, page_count, parse_page_sizes, parse_ppm};
     use crate::preview::{Previewer, Probe};
     use std::path::PathBuf;
 
     #[test]
-    fn parses_pdfinfo_and_page_count() {
-        let text = "Producer:        LibreOffice 7.6\nTagged:          no\n\
-                    Pages:           3\nTitle:           Report\nAuthor:          \n\
-                    Page size:       595 x 842 pts (A4)\n";
-        let info = parse_info(text);
-        assert_eq!(page_count(&info), Some(3));
-        assert_eq!(
-            info,
-            [
-                ("Title".to_string(), "Report".to_string()),
-                ("Producer".to_string(), "LibreOffice 7.6".to_string()),
-                ("Pages".to_string(), "3".to_string()),
-                ("Page size".to_string(), "595 x 842 pts (A4)".to_string()),
-            ]
-        );
-    }
-
-    #[test]
-    fn invalid_page_counts_are_ignored() {
+    fn page_count_comes_from_pdfinfo() {
+        let text = "Producer:        LibreOffice 7.6\nPages:           3\n";
+        assert_eq!(page_count(text), Some(3));
         for value in ["0", "many", ""] {
-            assert_eq!(page_count(&[("Pages".into(), value.into())]), None);
+            assert_eq!(page_count(&format!("Pages: {value}\n")), None);
         }
-        assert_eq!(page_count(&[]), None);
+        assert_eq!(page_count(""), None);
     }
 
     #[test]
